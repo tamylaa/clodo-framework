@@ -34,6 +34,7 @@
     "./service-management/create": "./dist/service-management/ServiceCreator.js",
     "./programmatic": "./dist/programmatic/index.js",
     "./api": "./dist/api/index.js",
+    "./reliability": "./dist/reliability/index.js",
     "./validation": "./dist/validation/index.js",
     "./validation/env": "./dist/validation/environmentGuard.js",
     "./errors": "./dist/errors/index.js",

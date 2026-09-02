@@ -81,6 +81,25 @@ export {
   ParameterNotSupportedError,
   VersionCompatibilityError
 } from './errors/integrationErrors.js';
+export {
+  ClodoStubError,
+  ClodoNotImplementedError,
+  assertNotStub,
+  notImplemented,
+  isProductionContext
+} from './errors/stubGuard.js';
+
+// Reliability primitives — see docs/RELIABILITY_PLAYBOOK.md
+export {
+  ReliabilityPolicy,
+  CriticalStepError,
+  RetryPolicy,
+  RetryExhaustedError,
+  classifyRetryability,
+  computeBackoff,
+  withRetry
+} from './reliability/index.js';
+
 export { MockServiceOrchestrator, createMockFramework } from './testing/mockFramework.js';
 
 // CLI utilities (for framework CLI commands)
