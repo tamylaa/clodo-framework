@@ -116,7 +116,10 @@ export { FrameworkInfo } from './version/FrameworkInfo.js';
 export { TemplateRuntime } from './utils/TemplateRuntime.js';
 export { HealthChecker } from './monitoring/HealthChecker.js';
 
-export const FRAMEWORK_VERSION = '4.6.1';
+// Must match package.json `version`. test/src/index.test.js asserts this, and that
+// test is now on a blocking release lane — 4.6.2 and 4.6.3 both shipped with this
+// constant stale because the lane was advisory.
+export const FRAMEWORK_VERSION = '4.6.3';
 export const FRAMEWORK_NAME = 'Clodo Framework';
 
 // ─── Compatibility Constants (for consistent wrangler.toml generation) ──
