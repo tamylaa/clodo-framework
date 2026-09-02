@@ -451,7 +451,7 @@ audit record is not.
   **Acceptance:** a failing run uploads JSON + markdown listing only failures, each classified.
   `analyze-test-failures.js` at repo root is a starting point.
 
-- [ ] **E6** — Add deterministic fixture generation with guaranteed cleanup.
+- [x] **E6** — Add deterministic fixture generation with guaranteed cleanup.
   **P1 · M ·** `test/` helpers
   **Acceptance:** no test writes outside a per-run temp dir; a crashed run leaves no residue.
   This is the root cause of E1's contamination — fix the cause, not only the symptom.
@@ -659,6 +659,7 @@ Recorded so they are not silently re-added:
 | --- | --- | --- | --- |
 | 2026-09-02 | 1 | A1–A9, B1, B2, B8, E1; B4 partial | Wave 1 complete. Details in §15. |
 | 2026-09-02 | 2 | D1, D2, D9, F1, F3, F4 | Reliability primitives shipped. Details in §16. |
+| 2026-09-03 | 2 | E6 | Flakiness root-caused and fixed. Details in §17. |
 
 ---
 
@@ -788,3 +789,66 @@ as P0 and scheduled next**, ahead of the rest of Wave 2.
   `ReliabilityPolicy` regression test; D4 generalises the dedup keying.
 - **D5** — `SafeRotation`, for `secret-generator.js`.
 - **E4, E6** — promoted to next, per Finding 5.
+
+---
+
+## 17. E6 Completion Report (2026-09-03)
+
+### Root cause
+
+The flakiness was not mysterious once measured. Two defects:
+
+**Collisions.** Around twenty call sites built fixture paths as
+`join(tmpdir(), 'name-' + Date.now())`. Millisecond resolution means two `beforeEach`
+hooks in the same millisecond get the *same* directory; the first test's `afterEach`
+then deletes it while the second is still using it. Several unrelated suites also
+shared the `clodo-test-` prefix, so collisions crossed file boundaries. The worst
+case was `test/cli-integration/test-setup.js`, which deleted one fixed directory
+(`<tmpdir>/clodo-cli-tests`) wholesale in both `beforeAll` and `afterAll` while two
+suites used it.
+
+**Leakage.** Cleanup lived in `afterEach` blocks that swallowed errors, and on Windows
+a locked file makes `rm` throw. **860 leaked fixture directories** were found in OS
+temp; the pre-fix purge removed **1,250**. This was also a performance problem —
+creating temp directories alongside thousands of stale siblings is slow, which is why
+the observed failures were timeout-shaped (one suite took 245s that passes in 4.8s).
+
+### Fix
+
+Structural, not a longer random suffix:
+
+- `test/helpers/fixtures.js` — `createFixtureDir()` uses `mkdtempSync`, atomically
+  unique at the OS level. Collision is impossible by construction.
+- One per-run root; `globalTeardown` removes it wholesale, so a test that forgets to
+  clean up — or crashes first — leaves nothing.
+- `globalSetup` sweeps previous runs' roots, age-gated at 2h so a concurrent run is
+  not destroyed. A hard crash self-heals on the next run.
+- All 38 call sites migrated; `TestEnvironment` no longer defaults to a shared path;
+  the destructive wipe in `test-setup.js` removed.
+- `test/helpers/fixtures.test.js` — 10 tests, including the collision regression.
+
+### Finding 6 — the blocking CI lane was already failing
+
+`npm run test:ci` passes `--testPathIgnorePatterns` on the command line, which
+**replaces** `jest.config.js` rather than extending it. The nested `clodo-dev-site`
+project was therefore re-collected and failed on dependencies this repo does not
+install — 14 failing suites. That lane became blocking in [A1], so it would have
+reddened `main` on the first push. Fixed by making the flag carry the complete list.
+
+This is worth remembering as a category: **a CLI flag that shadows config is invisible
+until the config starts mattering.**
+
+### Verification
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Full-run failures | 3 non-reproducing across 5 runs | 0 across 3 consecutive runs |
+| Full-run wall time | ~380s | ~190s |
+| Leaked temp directories | 860 (growing) | 0 |
+| `npm run test:ci` | 14 failing suites | 123 passed, 0 failed |
+
+### Recommended next
+
+**E4** (remove global `forceExit`, add `--detectOpenHandles` on one required lane).
+E6 removed the fixture-driven instability; E4 exposes whatever open handles remain,
+which is the other half of why `forceExit: true` was needed at all.
