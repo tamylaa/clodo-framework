@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync } from 'child_process';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('End-to-End: Validate Command Complete Workflow', () => {
   let testDir;
@@ -26,8 +27,7 @@ describe('End-to-End: Validate Command Complete Workflow', () => {
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `validate-e2e-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('validate-e2e-test');
 
     // Create mock configuration for service creation
     createConfig = {

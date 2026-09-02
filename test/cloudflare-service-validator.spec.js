@@ -8,14 +8,14 @@ import { CloudflareServiceValidator } from '../lib/shared/config/cloudflare-serv
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('CloudflareServiceValidator', () => {
   let testDir;
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `clodo-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('clodo-test');
   });
 
   afterEach(() => {

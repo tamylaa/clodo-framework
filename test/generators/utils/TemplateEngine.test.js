@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { TemplateEngine } from '../../../src/service-management/generators/utils/TemplateEngine.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('TemplateEngine', () => {
   let tempDir;
@@ -16,7 +17,7 @@ describe('TemplateEngine', () => {
   beforeEach(async () => {
     // Create temp directories using system temp directory
     const uniqueId = `${Date.now()}-${process.pid}-${Math.random().toString(36).substr(2, 9)}`;
-    tempDir = path.join(os.tmpdir(), `clodo-template-test-${uniqueId}`);
+    tempDir = createFixtureDir('clodo-template-test');
     templatesDir = path.join(tempDir, 'templates');
     partialsDir = path.join(tempDir, 'templates', 'partials');
     

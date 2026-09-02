@@ -135,6 +135,7 @@ await jest.unstable_mockModule('../../../src/service-management/generators/core/
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { GenerationEngine } from '../../../src/service-management/GenerationEngine.js';
 import { PackageJsonGenerator } from '../../../src/service-management/generators/core/PackageJsonGenerator.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('PackageJsonGenerator - Comparison Tests', () => {
   let engine;
@@ -145,7 +146,7 @@ describe('PackageJsonGenerator - Comparison Tests', () => {
 
   beforeEach(() => {
     // Create temp test directory
-    testDir = join(tmpdir(), `clodo-comparison-${Date.now()}`);
+    testDir = createFixtureDir('clodo-comparison');
     oldOutputDir = join(testDir, 'old');
     newOutputDir = join(testDir, 'new');
 

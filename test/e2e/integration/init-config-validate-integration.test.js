@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync } from 'child_process';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('Integration: Init-Config → Validate Workflow with Custom Validation', () => {
   let testDir;
@@ -19,8 +20,7 @@ describe('Integration: Init-Config → Validate Workflow with Custom Validation'
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `init-validate-integration-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('init-validate-integration-test');
 
     // Create a mock service directory
     serviceDir = join(testDir, 'test-service');

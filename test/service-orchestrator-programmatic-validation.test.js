@@ -1,4 +1,5 @@
 import { jest, describe, beforeEach, test, expect } from '@jest/globals';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 // Mock ValidationHandler before importing programmatic API
 await jest.unstable_mockModule('../src/service-management/handlers/ValidationHandler.js', () => ({
@@ -15,7 +16,7 @@ describe('ServiceOrchestrator - post-generation validation integration', () => {
   beforeEach(async () => {
     const pathMod = await import('path');
     const osMod = await import('os');
-    tmpDir = pathMod.join(osMod.tmpdir(), `prog-create-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('prog-create');
     try { await fs.mkdir(tmpDir, { recursive: true }); } catch (e) {}
   });
 

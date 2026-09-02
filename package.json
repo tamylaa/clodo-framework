@@ -95,7 +95,7 @@
     "clean:generated": "rimraf generated",
     "clean:all": "npm run clean && npm run clean:generated",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
-    "test:ci": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests --testPathIgnorePatterns=\"test/cli-integration|backups/|i-docs/|generated/\"",
+    "test:ci": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests --testPathIgnorePatterns=\"/node_modules/|/dist/|/test-output/|/coverage/|/backups/|/i-docs/|/generated/|/clodo-dev-site/|/[.]tmp/|/tmp/|/test-service/|/test-api-service/|/test-integration-service/|test/cli-integration\"",
     "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",

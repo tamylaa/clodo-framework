@@ -31,6 +31,11 @@ export default {
   transformIgnorePatterns: [
     'node_modules/(?!(@babel|@jest|uuid|chalk)/)'
   ],
+  // Fixture lifecycle [E6]: globalSetup creates one per-run temp root and sweeps
+  // stale roots from crashed runs; globalTeardown removes the root wholesale, so a
+  // test that forgets to clean up (or crashes first) cannot leave residue.
+  globalSetup: '<rootDir>/test/helpers/globalSetup.js',
+  globalTeardown: '<rootDir>/test/helpers/globalTeardown.js',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   moduleDirectories: ['node_modules', '<rootDir>', '<rootDir>/lib'],
   forceExit: true,

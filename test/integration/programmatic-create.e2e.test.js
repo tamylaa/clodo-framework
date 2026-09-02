@@ -3,12 +3,12 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { createServiceProgrammatic } from '../../src/programmatic/createService.js';
+import { createFixtureDir } from '../helpers/fixtures.js';
 
 describe('Programmatic createService E2E', () => {
   let tmpDir;
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `prog-e2e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    await fs.mkdir(tmpDir, { recursive: true });
+    tmpDir = createFixtureDir('prog-e2e');
   });
 
   afterEach(async () => {

@@ -8,6 +8,7 @@ import { ConfigLoader } from '../../../lib/shared/utils/config-loader.js';
 import { writeFileSync, unlinkSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('ConfigLoader', () => {
   let configLoader;
@@ -16,8 +17,7 @@ describe('ConfigLoader', () => {
 
   beforeEach(() => {
     configLoader = new ConfigLoader({ verbose: false, quiet: true, json: false });
-    testDir = join(tmpdir(), 'clodo-test-' + Date.now());
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('clodo-test');
     testConfigFile = join(testDir, 'test-config.json');
   });
 

@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { FileWriter } from '../../../src/service-management/generators/utils/FileWriter.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('FileWriter', () => {
   let tempDir;
@@ -14,8 +15,7 @@ describe('FileWriter', () => {
   beforeEach(async () => {
     // Use system temp directory with unique identifier to avoid conflicts
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    tempDir = path.join(os.tmpdir(), `clodo-filewriter-test-${uniqueId}`);
-    await fs.mkdir(tempDir, { recursive: true });
+    tempDir = createFixtureDir('clodo-filewriter-test');
     writer = new FileWriter({ basePath: tempDir });
   });
 

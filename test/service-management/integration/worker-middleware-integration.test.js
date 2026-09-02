@@ -5,6 +5,7 @@ import os from 'os';
 import { ServiceMiddlewareGenerator } from '../../../src/service-management/generators/code/ServiceMiddlewareGenerator.js';
 import { WorkerIndexGenerator } from '../../../src/service-management/generators/code/WorkerIndexGenerator.js';
 import { pathToFileURL } from 'url';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 async function writeDomains(servicePath, serviceName) {
   const dir = path.join(servicePath, 'src', 'config');
@@ -27,7 +28,7 @@ describe('Worker integration (middleware)', () => {
   let wig;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `worker-mw-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('worker-mw');
     smg = new ServiceMiddlewareGenerator();
     wig = new WorkerIndexGenerator();
   });

@@ -3,6 +3,7 @@ import { WorkerIndexGenerator } from '../../../src/service-management/generators
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('WorkerIndexGenerator', () => {
   let gen;
@@ -12,7 +13,7 @@ describe('WorkerIndexGenerator', () => {
   beforeEach(async () => {
     // Use a more unique temp directory name to avoid conflicts with other tests
     const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2)}-${process.pid}-${Math.random().toString(36).slice(2)}`;
-    tmpDir = path.join(os.tmpdir(), `worker-gen-${uniqueId}`);
+    tmpDir = createFixtureDir('worker-gen');
     servicePath = path.join(tmpDir, 'services', 'test');
     await fs.mkdir(path.join(servicePath, 'src', 'worker'), { recursive: true });
     await fs.mkdir(path.join(servicePath, 'src', 'middleware'), { recursive: true });

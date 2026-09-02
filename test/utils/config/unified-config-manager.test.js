@@ -74,6 +74,7 @@ jest.unstable_mockModule('../../../src/utils/config/unified-config-manager.js', 
 }));
 
 import { UnifiedConfigManager } from '../../../src/utils/config/unified-config-manager.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('UnifiedConfigManager', () => {
   let manager;
@@ -81,7 +82,7 @@ describe('UnifiedConfigManager', () => {
 
   beforeEach(() => {
     // Create a temporary directory for each test
-    testConfigDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unified-config-test-'));
+    testConfigDir = createFixtureDir('unified-config-test');
     manager = new UnifiedConfigManager({ configDir: testConfigDir });
   });
 

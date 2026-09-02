@@ -3,6 +3,7 @@ import { ServiceMiddlewareGenerator } from '../../../src/service-management/gene
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('ServiceMiddlewareGenerator', () => {
   let gen;
@@ -10,7 +11,7 @@ describe('ServiceMiddlewareGenerator', () => {
   let servicePath;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `svc-mw-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('svc-mw');
     servicePath = path.join(tmpDir, 'services', 'user-service');
     await fs.mkdir(servicePath, { recursive: true });
     gen = new ServiceMiddlewareGenerator();

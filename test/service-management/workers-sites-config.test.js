@@ -76,6 +76,7 @@ exclude = ["node_modules/**", ".git/**", ".*", ".env*", "secrets/**", "wrangler.
 
 import { GenerationEngine } from '../../src/service-management/GenerationEngine.js';
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { createFixtureDir } from '../helpers/fixtures.js';
 
 describe('GenerationEngine - Workers Sites Configuration', () => {
   let engine;
@@ -90,8 +91,7 @@ describe('GenerationEngine - Workers Sites Configuration', () => {
 
     // Create temp test directory with unique ID
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    testDir = join(tmpdir(), `clodo-test-${uniqueId}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('clodo-test');
   });
 
   afterEach(async () => {

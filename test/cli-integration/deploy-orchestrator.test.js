@@ -22,6 +22,7 @@ import { MultiDomainOrchestrator } from '../../src/orchestration/multi-domain-or
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from '../helpers/fixtures.js';
 
 describe('Deploy Command - Orchestrator Integration', () => {
   let testDir;
@@ -29,8 +30,7 @@ describe('Deploy Command - Orchestrator Integration', () => {
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `deploy-orchestrator-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('deploy-orchestrator-test');
   });
 
   afterEach(() => {

@@ -7,6 +7,7 @@ import { DomainRouter } from '../../../lib/shared/routing/domain-router.js';
 import { writeFileSync, unlinkSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('DomainRouter', () => {
   let router;
@@ -19,8 +20,7 @@ describe('DomainRouter', () => {
     router.routes = {};
     router.failoverStrategies = {};
     router.loadedConfig = null;
-    testDir = join(tmpdir(), 'clodo-router-test-' + Date.now());
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('clodo-router-test');
     testConfigFile = join(testDir, 'domains.json');
   });
 

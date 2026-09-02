@@ -4,6 +4,7 @@ import path from 'path';
 import os from 'os';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 const execFileP = promisify(execFile);
 
 describe('migrate-middleware-legacy-to-contract', () => {
@@ -11,7 +12,7 @@ describe('migrate-middleware-legacy-to-contract', () => {
   let servicePath;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `migrate-mw-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('migrate-mw');
     servicePath = path.join(tmpDir, 'services', 'legacy-svc');
     await fs.mkdir(path.join(servicePath, 'src', 'middleware'), { recursive: true });
 

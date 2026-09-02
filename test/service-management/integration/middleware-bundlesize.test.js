@@ -3,6 +3,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import { ServiceMiddlewareGenerator } from '../../../src/service-management/generators/code/ServiceMiddlewareGenerator.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 async function dirSize(root) {
   let total = 0;
@@ -24,7 +25,7 @@ async function dirSize(root) {
 
 describe('Middleware bundle size smoke test', () => {
   it('contract strategy should not be larger than legacy strategy', async () => {
-    const tmp = path.join(os.tmpdir(), `mw-size-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const tmp = createFixtureDir('mw-size');
     const svcContract = path.join(tmp, 'contract');
     const svcLegacy = path.join(tmp, 'legacy');
 

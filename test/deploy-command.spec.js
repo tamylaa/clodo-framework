@@ -8,14 +8,14 @@ import { registerDeployCommand } from '../cli/commands/deploy.js';
 import { writeFileSync, mkdirSync, rmSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('Deploy Command', () => {
   let testDir;
   let mockProgram;
 
   beforeEach(() => {
-    testDir = join(tmpdir(), `deploy-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('deploy-test');
 
     // Mock commander program
     mockProgram = {
