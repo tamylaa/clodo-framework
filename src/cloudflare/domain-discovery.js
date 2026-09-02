@@ -1,40 +1,20 @@
 /**
- * Domain Discovery Stub
- * Minimal implementation to resolve import dependencies
- * Full implementation available in lib/shared/cloudflare/domain-discovery.js
+ * Domain Discovery
+ *
+ * Re-exports the full implementation from lib/shared/cloudflare/domain-discovery.js.
+ *
+ * This module was previously a stub: `validateDomain()` reported every domain as
+ * `{ valid: true, found: true }`, `checkDomainExists()` always returned true, and
+ * `discoverDomains()` always returned an empty list. It also lacked
+ * `discoverDomainConfig()`, the method CrossDomainCoordinator actually calls.
+ *
+ * Import path note: `../../lib/shared/` resolves correctly from src/<dir>/<file>.js
+ * during development and tests, and postbuild (scripts/utilities/fix-dist-imports.js)
+ * rewrites it to `../lib/shared/` for the corresponding depth-2 file in dist/.
+ *
+ * See docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md [B2, B4].
  */
 
-export class DomainDiscovery {
-  constructor(options = {}) {
-    this.apiToken = options.apiToken || null;
-    this.environment = options.environment || 'production';
-    this.enableCaching = options.enableCaching !== false;
-  }
+export { DomainDiscovery } from '../../lib/shared/cloudflare/domain-discovery.js';
 
-  async initializeDiscovery() {
-    console.log('🔍 Initializing domain discovery...');
-    return true;
-  }
-
-  async discoverDomains() {
-    return [];
-  }
-
-  async getDomains() {
-    return [];
-  }
-
-  async validateDomain(domain) {
-    return {
-      valid: true,
-      domain,
-      found: true
-    };
-  }
-
-  async checkDomainExists(domain) {
-    return true;
-  }
-}
-
-export default DomainDiscovery;
+export { DomainDiscovery as default } from '../../lib/shared/cloudflare/domain-discovery.js';

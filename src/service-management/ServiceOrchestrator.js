@@ -14,6 +14,7 @@ import { GenerationHandler } from './handlers/GenerationHandler.js';
 import { WranglerConfigManager } from '../utils/deployment/wrangler-config-manager.js';
 import { ValidationHandler } from './handlers/ValidationHandler.js';
 import { normalizeFeatures } from '../validation/payloadNormalization.js';
+import { assertNotStub } from '../errors/stubGuard.js';
 
 // Legacy imports for backward compatibility
 import { ErrorTracker } from './ErrorTracker.js';
@@ -727,6 +728,14 @@ export class ServiceOrchestrator {
    * Generate service using legacy ServiceCreator (placeholder for GenerationEngine)
    */
   async generateWithLegacyCreator({ coreInputs, confirmedValues, outputPath, templatePath }) {
+    // Guarded stub: this method has no callers and generates no files — it reports a
+    // `generatedFiles` list that was never written. Refuse in production rather than
+    // hand back a fabricated manifest. See [B7].
+    assertNotStub('ServiceOrchestrator.generateWithLegacyCreator', {
+      taskId: 'B7',
+      file: 'src/service-management/ServiceOrchestrator.js',
+      replacement: 'ServiceOrchestrator.createService() (GenerationEngine path)'
+    });
     console.log(chalk.gray('Using legacy ServiceCreator for generation...\n'));
 
     // This would normally use the GenerationEngine, but for now we'll create a basic result
