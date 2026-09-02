@@ -12,8 +12,15 @@ permissions:
   pull-requests: write
   packages: write
 
+# Gate contract (see docs/CI_VALIDATION.md):
+#   Every job below except `release` is a REQUIRED quality lane. The `release` job
+#   depends on all of them. No lane may use `continue-on-error` — a lane that cannot
+#   fail the build is not a gate, and previously allowed publishing on red tests.
+#   See docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md [A1-A3, A6, A8].
+
 jobs:
   test:
+    name: Framework Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -38,12 +45,10 @@ jobs:
 
       - name: Run tests
         run: npm run test:ci
-        continue-on-error: true
 
   cli-integration-tests:
     name: CLI Integration Tests
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'pull_request'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,12 +67,75 @@ jobs:
 
       - name: Run full test suite (including CLI integration)
         run: npm test
-        continue-on-error: true
+
+  template-hygiene:
+    name: Template Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check templates for leaked domains, secrets and test artifacts
+        run: npm run check:templates
+
+  packaged-artifact:
+    name: Packaged Artifact
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build project
+        run: npm run build:ci
+
+      - name: Validate packaged artifact
+        run: node scripts/utilities/test-packaged-artifact.js
+
+  reliability-gates:
+    name: Reliability Gates
+    runs-on: ubuntu-latest
+    needs: [test, cli-integration-tests, template-hygiene, packaged-artifact]
+    if: always()
+    steps:
+      # Single status check suitable for a branch-protection rule. Fans in every
+      # required lane so protection does not need updating when lanes are added.
+      - name: Verify all required lanes succeeded
+        run: |
+          echo "test:                  ${{ needs.test.result }}"
+          echo "cli-integration-tests: ${{ needs.cli-integration-tests.result }}"
+          echo "template-hygiene:      ${{ needs.template-hygiene.result }}"
+          echo "packaged-artifact:     ${{ needs.packaged-artifact.result }}"
+          if [ "${{ needs.test.result }}" != "success" ] \
+            || [ "${{ needs.cli-integration-tests.result }}" != "success" ] \
+            || [ "${{ needs.template-hygiene.result }}" != "success" ] \
+            || [ "${{ needs.packaged-artifact.result }}" != "success" ]; then
+            echo "::error::One or more required quality lanes failed. Release is blocked."
+            exit 1
+          fi
+          echo "All required quality lanes passed."
 
   release:
     name: Release
     runs-on: ubuntu-latest
-    needs: test
+    needs: [test, cli-integration-tests, template-hygiene, packaged-artifact]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     steps:
       - name: Checkout
@@ -88,9 +156,6 @@ jobs:
 
       - name: Build project
         run: npm run build:ci
-
-      - name: Validate packaged artifact
-        run: node scripts/utilities/test-packaged-artifact.js
 
       - name: Release
         env:

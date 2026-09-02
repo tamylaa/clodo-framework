@@ -46,7 +46,16 @@ export default {
     '/backups/',
     '/i-docs/',
     '/generated/',
-    '/clodo-dev-site/'
+    '/clodo-dev-site/',
+    // Generated fixture services and scratch dirs carry their own test suites with
+    // dependencies this repo does not install (jsdom, @playwright/test, axe-core) and
+    // aliases it cannot resolve (@/core/*). Collecting them produces failures that say
+    // nothing about framework health. See docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md [E1]
+    '/.tmp/',
+    '<rootDir>/tmp/',
+    '<rootDir>/test-service/',
+    '<rootDir>/test-api-service/',
+    '<rootDir>/test-integration-service/'
   ],
   testMatch: [
     '**/__tests__/**/*.[jt]s?(x)',
