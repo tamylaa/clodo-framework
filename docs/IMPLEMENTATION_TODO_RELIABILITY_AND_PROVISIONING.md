@@ -1,0 +1,790 @@
+# Clodo Framework — Implementation TODO: Reliability Hardening & Remote Provisioning
+
+**Created:** 2026-09-02
+**Framework version at time of writing:** 4.6.1
+**Status:** Ready for execution
+**Owner:** _unassigned_
+
+---
+
+## 0. How To Use This Document
+
+Every task below has:
+
+- **ID** — stable reference (`A1`, `C4`, …) for commits and PRs. Use `feat(provisioning): ... [C4]`.
+- **P** — priority. `P0` = blocks release integrity or a committed customer outcome. `P1` = material reliability/capability. `P2` = quality debt.
+- **Effort** — S (< 0.5 day), M (0.5–2 days), L (2–5 days), XL (> 5 days). Estimates, not commitments.
+- **Files** — verified paths and line anchors as of 4.6.1.
+- **Acceptance** — the observable condition that closes the task. If it isn't observable, it isn't done.
+- **Depends** — hard prerequisites only.
+
+Do not start a workstream before its `Depends` are green. Waves are in §10.
+
+---
+
+## 1. Provenance — Where These Tasks Come From
+
+| Source | Type | Contribution |
+| --- | --- | --- |
+| `docs/THREAD_WIDE_RELIABILITY_REVIEW_2026-03-28.md` | Incident-derived review from a live production debugging thread | Workstreams A, D, E, F |
+| External consumer critique (Klaros self-hosted deployment, Sep 2026) | Adversarial review from a consumer with a real deadline | Workstream C |
+| `RECOMMENDATIONS_REVIEW_5FEB2026.md`, `REAL_VS_THEORETICAL_ANALYSIS.md`, `ACTIONABLE_SUMMARY.md` | Consumer-request triage (clodo-application) | §13 re-ranking, Workstream G |
+| `i-docs/FINAL_HONEST_VERDICT.md`, `HONEST_WRAPPER_ANALYSIS.md`, `ENTERPRISE_REFACTORING_GAP_ANALYSIS.md` | Recurring internal self-critique | Workstream B |
+| `docs/strategic/CLODO_COMPREHENSIVE_STRATEGIC_OUTLOOK.md` | Strategy (Phase 1 generator → Phase 2 orchestrator) | Workstream C framing |
+| Direct code verification, 2026-09-02 | Ground truth | All line anchors in §2 |
+
+### 1.1 The through-line
+
+Three independent reviews across five months (Feb, Mar, Sep 2026) converge on one finding:
+**the architecture presents as complete while several reliability-critical paths are stubs.**
+The Klaros critique is the first time that gap has a customer cost attached to it. This
+document treats the two as one problem: *make the critical paths real, starting with the one
+a customer is waiting on.*
+
+---
+
+## 2. Verified Baseline (2026-09-02)
+
+Recorded so progress is measurable and so nobody re-litigates the premises.
+
+| Signal | Measured state | Evidence |
+| --- | --- | --- |
+| Release gate | Bypassable — publish proceeds on red tests | `.github/workflows/release.yml:41`, `:65` (`continue-on-error: true`); `release` job declares `needs: test` only |
+| Bundle check | Self-masking — failure prints success | `package.json` → `"check:bundle": "... || echo 'Bundle check passed'"`. The script itself correctly `process.exit(1)`s; only the npm script masks it |
+| Template hygiene | **Currently failing** | `npm run check:templates` → `example domain` in `templates/edge-proxy/src/index.js` and `templates/edge-proxy/wrangler.toml` |
+| Rollback | Stub that reports success without acting | `src/deployment/rollback-manager.js` — 35 lines, returns `{success:true, completedActions:0}` |
+| Other critical-path stubs | 5 more | `src/deployment/auditor.js`, `src/deployment/validator.js`, `src/cloudflare/domain-discovery.js`, `src/production-tester/index.js`, `src/service-management/ServiceCreator.js` (23 lines) |
+| Silent config extractors | 6 hardcoded returns on update/diagnose paths | `src/service-management/ServiceOrchestrator.js:761-766` — return `'generic'`, `'unknown'`, `'development'`, `null`, `null`, `[]` regardless of input |
+| Provisioning via API | D1 + worker secrets only | `src/utils/cloudflare/api.js` has `createD1Database` (:292), `listD1Databases` (:265), `d1DatabaseExists` (:312), `getD1Database` (:327), `putWorkerSecret` (:251), `checkD1Permissions` (:91). **No** R2 / KV / Queues / script upload / D1 query / routes |
+| Provisioning via instructions | R2, KV, D1 tell the human to run wrangler | `cli/commands/add.js:251-253`; `src/service-management/generators/config/WranglerTomlGenerator.js:130,141,150` |
+| Deploy execution | Shells out — unusable in a Worker/web context | `src/deployment/wrangler-deployer.js:164` — `spawn('npx', …, {shell:true})` |
+| Retry logic | 5+ independent ad-hoc implementations | `database-orchestrator.js:823`, `multi-domain-orchestrator.js:731`, `ModuleManager.js:165`, `BaseGenerator.js:207`, `wrangler-deployer.js:18` |
+| Logger latency | Always ~0 | `src/middleware/factories.js:268` writes `request._startTime`; `:274` reads `response._startTime` |
+| Rate limiting | In-memory only, advertised as pluggable | `src/middleware/factories.js:150` |
+| Hook timeouts | Timer never cleared on success | `src/modules/ModuleManager.js:231,239` |
+| Wrangler timeouts | Same defect class | `src/deployment/wrangler-deployer.js:203-208` |
+| Debug output in `src/` | ~700 `console.log` / `console.debug` calls | `grep -rc` over `src/**/*.js` |
+| Test isolation | Root-level generated services and `.tmp/` are collected by the default jest run | `jest.config.js` `testPathIgnorePatterns` omits `.tmp/`, `test-service/`, `test-api-service/`, `test-integration-service/` |
+| Jest lifecycle | `forceExit: true` globally — open handles invisible | `jest.config.js` |
+| Framework test suite | 122 test files under `test/` | `find test -name '*.test.js' -o -name '*.spec.js'` |
+
+### 2.1 Correction to the external critique
+
+The Klaros review states Clodo "doesn't manage D1 migrations" and has "no concept of deploy
+this existing app to that account." **Both are partly wrong, and the wrong part is the
+valuable part:**
+
+- `src/database/database-orchestrator.js` (~900 lines) already performs cross-environment
+  migrations with pre-migration backups, retry, dangerous-operation confirmation, and audit
+  logging.
+- `lib/shared/cloudflare/ops.js:318` already implements the exact pattern needed:
+  *if `apiToken` + `accountId` are supplied, use the Cloudflare REST API; otherwise fall back
+  to shelling out to wrangler.*
+
+The remote-provisioning engine is **not missing — it is half-built and D1-only.**
+Workstream C finishes it rather than starting it, which materially lowers the cost of the
+single-click self-hosted outcome.
+
+---
+
+## 3. Workstream A — Release Gate Integrity (P0)
+
+**Goal:** it becomes impossible to publish a known-broken artifact.
+**Why first:** every other workstream's verification is worthless while the gate is advisory.
+
+- [x] **A1** — Remove `continue-on-error: true` from the `test` job.
+  **P0 · S ·** `.github/workflows/release.yml:41`
+  **Acceptance:** a deliberately failing test on a scratch branch fails the `test` job.
+
+- [x] **A2** — Remove `continue-on-error: true` from the `cli-integration-tests` job.
+  **P0 · S ·** `.github/workflows/release.yml:65`
+  **Acceptance:** as A1, for the CLI lane.
+
+- [x] **A3** — Make `release` depend on every mandatory lane.
+  **P0 · S ·** `.github/workflows/release.yml` — change `needs: test` to
+  `needs: [test, cli-integration-tests, template-hygiene, packaged-artifact]`.
+  **Acceptance:** the `release` job is skipped when any listed job fails.
+  **Depends:** A1, A2, A5, A6.
+
+- [x] **A4** — Convert `check:bundle` to hard-fail.
+  **P0 · S ·** `package.json` — delete `|| echo 'Bundle check passed'`.
+  **Acceptance:** `rm -rf dist && npm run check:bundle` exits non-zero.
+
+- [x] **A5** — Fix the two template-hygiene failures and promote the check to a required job.
+  **P0 · S ·** `templates/edge-proxy/src/index.js`, `templates/edge-proxy/wrangler.toml`;
+  add a `template-hygiene` job to `release.yml`.
+  **Acceptance:** `npm run check:templates` exits 0 and the job is required for release.
+
+- [x] **A6** — Promote `test:packaged-artifact` from an inline release-job step to its own
+  required job.
+  **P0 · S ·** `.github/workflows/release.yml`
+  **Acceptance:** packaged-artifact validation runs independently and can block release on its own.
+
+- [x] **A7** — Audit every npm script for `|| echo` / `|| true` masking.
+  **P0 · S ·** `package.json`
+  **Acceptance:** `grep -E '\|\| (echo|true)' package.json` returns only intentional, commented
+  cases. `analyze:bundle` and `docs` are known placeholder echoes — implement or delete them;
+  do not leave them looking like checks.
+
+- [x] **A8** — Add a `reliability-gates` fan-in job summarising all required lanes.
+  **P1 · S ·** `.github/workflows/release.yml`
+  **Acceptance:** one branch-protection rule (`reliability-gates`) suffices to guard `main`.
+
+- [x] **A9** — Document the gate contract.
+  **P1 · S ·** `docs/CI_VALIDATION.md`
+  **Acceptance:** the doc lists each required lane, what it proves, and who may waive it (nobody).
+
+---
+
+## 4. Workstream B — De-Stub The Critical Path (P0)
+
+**Goal:** no module in a reliability-critical position may silently succeed.
+**Why:** a rollback returning `{success:true, completedActions:0}` is strictly worse than no
+rollback — it turns a recoverable incident into a silent state divergence.
+
+- [x] **B1** — Add a stub guard: `assertNotStub(moduleName)` that throws in production mode and
+  warns in development.
+  **P0 · M ·** new `src/errors/stubGuard.js`; export from `src/errors/index.js`
+  **Acceptance:** invoking any remaining stub with `NODE_ENV=production` throws a typed
+  `ClodoStubError` naming the module and its tracking task ID.
+
+- [x] **B2** — Apply the guard to all six known stubs.
+  **P0 · S ·** `src/deployment/rollback-manager.js`, `src/deployment/auditor.js`,
+  `src/deployment/validator.js`, `src/cloudflare/domain-discovery.js`,
+  `src/production-tester/index.js`, `src/service-management/ServiceCreator.js`
+  **Acceptance:** a test asserts each throws under production mode.
+  **Ship this before B3–B6** — it converts silent failure into loud failure in hours, whereas
+  real implementations take weeks.
+  **Depends:** B1.
+
+- [ ] **B3** — Implement a real `RollbackManager`.
+  **P0 · L ·** `src/deployment/rollback-manager.js`
+  Scope: capture pre-deploy state (worker version id, D1 migration cursor, secret name set,
+  binding manifest); build an ordered inverse-action plan; execute with per-action tracking;
+  return partial-failure detail rather than a boolean.
+  **Acceptance:** `executeRollback` returns `{ succeeded[], failed[], unrecoverable[] }`; a
+  simulated mid-plan failure produces an accurate report and does not claim success.
+  **Depends:** B1, D1, B4 (see risk R8 — state capture must exist before rollback can use it).
+
+- [~] **B4** (partially done — see Progress Log) — Implement a real `DeploymentValidator` (pre-flight) and `DeploymentAuditor`
+  (post-flight record).
+  **P0 · L ·** `src/deployment/validator.js`, `src/deployment/auditor.js`
+  **Acceptance:** the validator returns structured findings with severity + remediation hints;
+  the auditor persists an immutable per-deployment record including phase timings and the
+  rollback plan id.
+
+- [ ] **B5** — Replace the six hardcoded config extractors.
+  **P0 · M ·** `src/service-management/ServiceOrchestrator.js:761-766`
+  **Acceptance:** each extractor reads real config; a round-trip test (generate → extract)
+  recovers the original values. Where a value is genuinely absent, return `undefined` and let
+  the caller decide — never a plausible-looking default.
+
+- [ ] **B6** — Implement `production-tester` as a real post-deploy contract prober.
+  **P1 · M ·** `src/production-tester/index.js`
+  **Acceptance:** given a deployed URL it runs health, auth-contract and binding-reachability
+  probes and returns pass/fail per probe.
+  **Depends:** B1.
+
+- [ ] **B7** — Implement or delete `ServiceCreator`.
+  **P1 · M ·** `src/service-management/ServiceCreator.js`
+  It is a 23-line stub reachable from `ServiceOrchestrator.generateWithLegacyCreator()` (:729).
+  **Acceptance:** no code path can reach a stub creator.
+
+- [x] **B8** — Publish a stub inventory with a release-blocking threshold.
+  **P2 · S ·** new `docs/STUB_INVENTORY.md` + a CI check
+  **Acceptance:** CI fails if a module on the critical-path allowlist regains stub status.
+  **Depends:** B1.
+
+---
+
+## 5. Workstream C — Remote Provisioning Engine (P0, strategic)
+
+**Goal:** Clodo can provision and deploy an **existing** service into a **third party's**
+Cloudflare account, programmatically, without a shell.
+
+**Why this is the high-value workstream:** it is simultaneously (a) the blocker for a named
+consumer's single-click self-hosted feature, (b) Phase 2 of the strategic outlook pulled
+forward, and (c) genuinely underserved — any SaaS doing per-customer Cloudflare deploys needs
+it. The existing D1 + secrets API path proves the pattern; this generalizes it.
+
+### 5.1 Complete the API surface
+
+- [ ] **C1** — Add R2 operations: `createR2Bucket`, `listR2Buckets`, `r2BucketExists`, `getR2Bucket`.
+  **P0 · M ·** `src/utils/cloudflare/api.js`
+  **Acceptance:** unit tests against a mocked API; idempotent create (existing bucket → return
+  it, do not error).
+
+- [ ] **C2** — Add KV operations: `createKVNamespace`, `listKVNamespaces`, `kvNamespaceExists`,
+  `getKVNamespace`.
+  **P0 · M ·** same file · **Acceptance:** as C1.
+
+- [ ] **C3** — Add Queues operations: `createQueue`, `listQueues`, `queueExists`, plus
+  producer/consumer binding association.
+  **P0 · M ·** same file
+  **Acceptance:** as C1, including consumer attachment to a script.
+
+- [ ] **C4** — Add worker script upload (multipart module upload with a binding manifest) plus
+  `getWorkerScript` / `deleteWorkerScript`.
+  **P0 · L ·** same file
+  This is the piece that removes the `npx wrangler deploy` shell dependency.
+  **Acceptance:** a built bundle + bindings manifest deploys via the API alone; integration test
+  against a scratch account behind an env-var-gated lane.
+
+- [ ] **C5** — Add D1 query execution (`d1Query`) so migrations can run over the API.
+  **P0 · M ·** same file
+  **Acceptance:** a multi-statement migration file applies via the API; errors surface the failing
+  statement index.
+
+- [ ] **C6** — Add routes / custom-domain operations: `createWorkerRoute`, `listWorkerRoutes`,
+  `attachCustomDomain`.
+  **P1 · M ·** same file
+  **Acceptance:** route creation is idempotent and validates the zone belongs to the account.
+
+- [ ] **C7** — Add Durable Object migration support (new / rename / delete class tags in the
+  script upload manifest).
+  **P1 · M ·** same file, coupled to C4
+  **Acceptance:** a script with a new DO class deploys; a rename applies as a migration, not a
+  drop-and-recreate.
+
+- [ ] **C8** — Extend `checkD1Permissions` into a general `checkTokenCapabilities(required[])`
+  preflight.
+  **P0 · M ·** `src/utils/cloudflare/api.js:91`
+  **Acceptance:** given a required-capability list (D1:Edit, R2:Edit, KV:Edit, Queues:Edit,
+  Workers Scripts:Edit, Zone:Read) it returns a per-capability verdict with exact dashboard
+  remediation text. This is what makes a customer's "paste your token" flow humane.
+
+### 5.2 Separate *generate* from *provision + deploy*
+
+The two are fused in the create flow, which is precisely why "deploy an existing app to a new
+account" has no home in the CLI.
+
+- [ ] **C9** — Define a `ProvisioningPlan` type: the declarative set of resources a service needs
+  (D1 dbs, R2 buckets, KV namespaces, queues, DO classes, secrets, routes), derived from
+  `wrangler.toml` / the service manifest.
+  **P0 · M ·** new `src/provisioning/ProvisioningPlan.js`
+  **Acceptance:** an existing mature service's config produces a complete, diffable plan.
+
+- [ ] **C10** — Implement `Provisioner.plan(config, target)` → plan + diff against what already
+  exists in the target account.
+  **P0 · L ·** new `src/provisioning/Provisioner.js`
+  **Acceptance:** re-running against a provisioned account yields an empty diff (idempotency).
+
+- [ ] **C11** — Implement `Provisioner.apply(plan, { apiToken, accountId })` with per-resource
+  status, using `ReliabilityPolicy` and `RetryPolicy`.
+  **P0 · L ·** same file
+  **Acceptance:** partial failure returns per-resource state plus a rollback plan; no
+  `process.exit`, no discarded context.
+  **Depends:** C1–C5, D1, D2, B3.
+
+- [ ] **C12** — Add a `clodo-service provision` CLI command (plan / apply / `--dry-run`).
+  **P0 · M ·** new `cli/commands/provision.js`; register in `cli/clodo-service.js`
+  **Acceptance:** `--dry-run` prints the plan diff without mutating anything.
+  **Depends:** C10.
+
+- [ ] **C13** — Add `provisionServiceProgrammatic()` to the programmatic API.
+  **P0 · S ·** new `src/programmatic/provisionService.js`; export from
+  `src/programmatic/index.js`; add a `./provisioning` entry to `package.json` `exports`.
+  **Acceptance:** a consumer can `import { provisionService } from '@tamyla/clodo-framework/provisioning'`
+  and run the whole flow with no CLI and no shell.
+  **Depends:** C11.
+
+- [ ] **C14** — Replace the "print a wrangler command" instruction paths with real calls when
+  credentials are present; keep the instruction as the no-credentials fallback.
+  **P1 · M ·** `cli/commands/add.js:251-253`;
+  `src/service-management/generators/config/WranglerTomlGenerator.js:130,141,150`
+  **Acceptance:** with `apiToken` + `accountId` present, `clodo-service add kv` creates the
+  namespace and writes the real id into config. Without them, behaviour is unchanged.
+  **Depends:** C1–C3.
+
+### 5.3 De-shell the execution path
+
+- [ ] **C15** — Introduce an `ExecutionBackend` interface with two implementations:
+  `WranglerCliBackend` (today's `spawn`) and `CloudflareApiBackend` (C1–C7).
+  **P0 · L ·** new `src/deployment/backends/`; refactor `src/deployment/wrangler-deployer.js`
+  **Acceptance:** the same deployment succeeds through either backend; backend selection is
+  driven by credential availability and runtime capability, not by platform.
+
+- [ ] **C16** — Make `MultiDomainOrchestrator` and `DatabaseOrchestrator` backend-agnostic.
+  **P1 · L ·** `src/orchestration/multi-domain-orchestrator.js:885`,
+  `src/database/database-orchestrator.js:759-795` (command builders)
+  **Acceptance:** migrations run over the API backend with no `execSync` / `spawn` on the path.
+  **Depends:** C5, C15.
+
+- [ ] **C17** — Remove platform-conditional PowerShell command construction.
+  **P1 · S ·** `lib/shared/cloudflare/ops.js` (`process.platform === 'win32'` branches)
+  **Acceptance:** no `powershell -Command` string-building remains in provisioning paths;
+  credentials pass via environment or API, never interpolated into a shell string.
+  **Security note:** the current form interpolates an API token into a shell command string.
+  Treat as **P0** if it survives past C15.
+
+- [ ] **C18** — Fix the self-referential package import inside `lib/`.
+  **P1 · S ·** `lib/shared/cloudflare/ops.js:319` imports `@tamyla/clodo-framework/utils/cloudflare`
+  — a package importing itself by name, which breaks in unlinked / dist-only contexts.
+  **Acceptance:** relative import; `npm run test:downstream` passes.
+
+- [ ] **C19** — Add a worker-runtime compatibility lane for the provisioning module.
+  **P1 · M ·** new CI job + import audit over `src/provisioning/`
+  **Acceptance:** `src/provisioning/**` imports nothing unavailable in `workerd`
+  (no `node:child_process`, no `fs` on the hot path).
+  **Depends:** C11.
+
+### 5.4 Preflight for third-party accounts
+
+- [ ] **C20** — Add account-preflight checks to the existing check registry.
+  **P0 · M ·** `src/service-management/handlers/ValidationHandler.js:405-438`
+  Checks: token validity, capability coverage (C8), account id resolution, name collisions for
+  every planned resource, subdomain availability, plan-tier limits.
+  **Acceptance:** `clodo-service doctor --target-account <id>` reports readiness before any
+  mutation occurs.
+  **Depends:** C8, C9.
+
+- [ ] **C21** — Add secret scanning to the provisioning input path.
+  **P1 · S ·** `src/security/`, `cli/commands/secrets.js`
+  **Acceptance:** a customer-supplied config containing a live token is rejected with a clear
+  message before it is written to disk or transmitted.
+
+- [ ] **C22** — Write the end-to-end guide: "Deploy an existing service to a customer's account."
+  **P0 · M ·** new `docs/REMOTE_PROVISIONING_GUIDE.md`
+  **Acceptance:** a reader goes from an existing repo + a customer token to a live deployment
+  without reading source. Include the minimum token scope list.
+  **Depends:** C12, C13.
+
+---
+
+## 6. Workstream D — Reliability Primitives (P1)
+
+**Goal:** extract patterns proven in a live incident into reusable modules, then adopt them.
+
+**Incident basis:** a webhook handler returned 500s on accepted events because a KV
+deduplication write hit a quota limit — a *best-effort side effect* was allowed to fail a
+*critical path*. Provisioning has the identical shape: creating D1 is critical; writing the
+audit record is not.
+
+- [x] **D1** — Implement `ReliabilityPolicy`: `critical()`, `bestEffort()`, `compensating()`,
+  with structured event emission.
+  **P1 · L ·** new `src/reliability/ReliabilityPolicy.js`
+  **Acceptance:** a best-effort step throwing does not fail the operation but is reported in the
+  result; a critical step throwing triggers registered compensating actions in reverse order.
+
+- [x] **D2** — Implement `RetryPolicy`: bounded retry, exponential backoff **with jitter**,
+  transient-vs-permanent classification.
+  **P1 · M ·** new `src/reliability/RetryPolicy.js`
+  **Acceptance:** a 4xx permission error is classified permanent and not retried; 429/5xx are
+  retried with jitter; the classifier is table-driven and testable.
+
+- [ ] **D3** — Migrate the 5 ad-hoc retry implementations onto `RetryPolicy`.
+  **P1 · M ·** `database-orchestrator.js:823`, `multi-domain-orchestrator.js:731`,
+  `ModuleManager.js:165`, `BaseGenerator.js:207`, `wrangler-deployer.js:18`
+  **Acceptance:** one retry implementation remains in `src/`; existing behaviour preserved by tests.
+  **Depends:** D2.
+
+- [ ] **D4** — Implement `IdempotencyPolicy`: deterministic dedup keying, **non-fatal**
+  dedup-store fallback, observability hook.
+  **P1 · M ·** new `src/reliability/IdempotencyPolicy.js`
+  **Acceptance:** a regression test proves a dedup-store write failure (quota exceeded) does not
+  fail the wrapped operation — the production incident, encoded.
+
+- [ ] **D5** — Implement fail-safe ordering for rotate/swap workflows.
+  **P1 · M ·** new `src/reliability/SafeRotation.js`; adopt in
+  `src/utils/deployment/secret-generator.js:132-160`
+  **Acceptance:** the new credential is created and verified usable **before** the old one is
+  invalidated; an interrupted rotation never leaves zero valid credentials. Test the interrupted
+  case explicitly.
+
+- [ ] **D6** — Add concurrency guards: bounded parallelism, queue depth, per-operation timeout.
+  **P1 · M ·** new `src/reliability/ConcurrencyGuard.js`; adopt in `MultiDomainOrchestrator`
+  **Acceptance:** portfolio deploys respect a configured max-parallel; exceeding queue depth
+  rejects deterministically rather than degrading.
+
+- [ ] **D7** — Add a deployment phase state machine with explicit legal transitions and a
+  correlation id carried through every phase.
+  **P1 · L ·** new `src/deployment/DeploymentStateMachine.js`
+  **Acceptance:** every deployment emits an ordered phase timeline; illegal transitions throw;
+  timeouts report the phase they occurred in.
+  **Depends:** D1.
+
+- [ ] **D8** — Adopt the policies in the provisioning path.
+  **P0 · M ·** `src/provisioning/Provisioner.js`
+  **Acceptance:** resource creation is critical; audit/telemetry writes are best-effort; every
+  partial failure has a compensating action registered.
+  **Depends:** C11, D1, D2.
+
+- [x] **D9** — Publish the reliability playbook.
+  **P2 · M ·** new `docs/RELIABILITY_PLAYBOOK.md`
+  **Acceptance:** documents each policy, when to use it, and the incident that motivated it.
+
+---
+
+## 7. Workstream E — Test Architecture & Signal Quality (P1)
+
+**Goal:** red means broken. Today it frequently means "a generated fixture directory is missing
+`jsdom`."
+
+- [x] **E1** — Exclude generated / scratch directories from the default jest run.
+  **P1 · S ·** `jest.config.js` `testPathIgnorePatterns` — add `/.tmp/`, `/test-service/`,
+  `/test-api-service/`, `/test-integration-service/`, `/tmp/`
+  **Acceptance:** `npm test` collects only `test/` and `src/`.
+  **Verified cause:** these root-level directories carry their own `test/unit` and
+  `test/integration` suites with unmet dependencies (`jsdom`, `@playwright/test`, `axe-core`)
+  and unresolvable aliases (`@/core/*`). `clodo-dev-site` is already excluded; these are not.
+
+- [ ] **E2** — Split the CI matrix into named lanes: `framework-core` (required),
+  `cli-integration` (required), `nested-project-compat` (advisory), `nightly` (optional).
+  **P1 · M ·** `.github/workflows/`, `package.json` scripts
+  **Acceptance:** a nested-project dependency gap can never redden a required lane.
+  **Depends:** E1.
+
+- [ ] **E3** — Declare per-lane dependency contracts (required vs optional test deps).
+  **P1 · S ·** `docs/FULL_TESTS.md`, lane configs
+  **Acceptance:** each lane documents its prerequisites; a missing optional dep skips with a
+  reason instead of failing.
+
+- [ ] **E4** — Remove global `forceExit` and add a required lane running `--detectOpenHandles`.
+  **P1 · M ·** `jest.config.js`, new CI job
+  **Acceptance:** at least one required lane passes without force-exit; open handles are fixed,
+  not suppressed. Expect this to surface real leaks — land F3 and F4 first.
+  **Depends:** E1, F3, F4.
+
+- [ ] **E5** — Emit a fail-only triage artifact per CI run, classified by root-cause family
+  (missing dep / alias mismatch / logic regression / flaky infra).
+  **P1 · M ·** new `scripts/utilities/triage-report.js` + CI upload
+  **Acceptance:** a failing run uploads JSON + markdown listing only failures, each classified.
+  `analyze-test-failures.js` at repo root is a starting point.
+
+- [ ] **E6** — Add deterministic fixture generation with guaranteed cleanup.
+  **P1 · M ·** `test/` helpers
+  **Acceptance:** no test writes outside a per-run temp dir; a crashed run leaves no residue.
+  This is the root cause of E1's contamination — fix the cause, not only the symptom.
+
+- [ ] **E7** — Add partial-failure and replay tests for rollback.
+  **P0 · M ·** new `test/deployment/rollback-partial-failure.test.js`
+  **Acceptance:** covers mid-plan failure, unrecoverable action, and re-run idempotency.
+  **Depends:** B3.
+
+- [ ] **E8** — Add provisioning integration tests against a scratch Cloudflare account,
+  env-var gated.
+  **P0 · L ·** new `test/provisioning/`
+  **Acceptance:** the lane runs when `CLODO_TEST_CF_TOKEN` is present, skips cleanly otherwise,
+  and tears down every resource it creates.
+  **Depends:** C11.
+
+- [ ] **E9** — Add architecture conformance tests preventing `src/` ↔ `lib/` divergence.
+  **P2 · M ·** new `test/architecture/`
+  **Acceptance:** a re-export wrapper that drifts from its implementation fails CI.
+
+---
+
+## 8. Workstream F — Observability & Correctness Debt (P1/P2)
+
+- [x] **F1** — Fix the logger latency contract.
+  **P1 · S ·** `src/middleware/factories.js:268,274`
+  **Acceptance:** an integration test asserts a >50ms handler reports >50ms latency.
+
+- [ ] **F2** — Add a log-message lint step for malformed interpolation and known typo patterns
+  (`error.mmessage`, `error.messsage`, unbalanced `${`).
+  **P1 · M ·** new `scripts/utilities/check-log-messages.js` + CI step
+  **Acceptance:** the check fails on a seeded typo; all existing occurrences are fixed.
+
+- [x] **F3** — Clear the hook timeout timer after settlement.
+  **P1 · S ·** `src/modules/ModuleManager.js:231,239` — `Promise.race` with `setTimeout`,
+  never `clearTimeout`.
+  **Acceptance:** a sustained-hook-traffic test shows no timer accumulation.
+
+- [x] **F4** — Clear the wrangler command timeout timer on close.
+  **P1 · S ·** `src/deployment/wrangler-deployer.js:203-208` — same defect class.
+  **Acceptance:** as F3.
+
+- [ ] **F5** — Replace shallow-spread hook context isolation with `structuredClone` (or an
+  explicit deep-freeze option).
+  **P1 · M ·** `src/modules/ModuleManager.js`
+  **Acceptance:** a module mutating a nested object in its context cannot affect another module.
+
+- [ ] **F6** — Introduce a rate-limit strategy abstraction with documented guarantees per backend
+  (local / KV / Durable Object).
+  **P1 · L ·** `src/middleware/factories.js:150`
+  **Acceptance:** `createRateLimitGuard` accepts a backend; the in-memory backend documents
+  "per-isolate, best-effort" explicitly. Today it advertises distributed capability it lacks.
+
+- [ ] **F7** — Add a post-deploy probe runner as a framework primitive and a release gate.
+  **P1 · M ·** `src/production-tester/index.js` + release checklist
+  **Acceptance:** release acceptance includes live contract probes, not only unit/integration green.
+  **Depends:** B6.
+
+- [ ] **F8** — Standardize structured logs for orchestration phases, retries and compensations.
+  **P2 · M ·** `src/monitoring/`, adopted across orchestrators
+  **Acceptance:** every phase emits `{ correlationId, phase, outcome, durationMs }`.
+  **Depends:** D7.
+
+- [ ] **F9** — Remove debug traces from production code paths.
+  **P2 · L ·** ~700 `console.log` / `console.debug` across `src/`
+  **Acceptance:** a lint rule bans bare `console.*` in `src/` (CLI entry wrappers exempt); all
+  remaining output goes through the logger.
+
+- [ ] **F10** — Standardize framework error codes with remediation hints.
+  **P1 · M ·** `src/errors/index.js`
+  **Acceptance:** every thrown framework error carries a stable code and a remediation string,
+  documented in `docs/errors.md`.
+
+---
+
+## 9. Workstream G — Boundaries & Governance (P1/P2)
+
+- [ ] **G1** — Confine `process.exit` to CLI entry wrappers.
+  **P1 · M ·** audit `src/**`; internal modules must return typed results/errors
+  **Acceptance:** `grep -rn 'process.exit' src/` returns nothing outside an approved allowlist.
+  **Why now:** a library that can exit the host process is unusable from a web "Deploy" flow —
+  this directly blocks Workstream C's programmatic consumers.
+
+- [ ] **G2** — Upgrade feature flags from in-memory toggles to policy objects carrying owner,
+  risk class, expiry and migration notes.
+  **P2 · M ·** `src/config/`
+  **Acceptance:** flag metadata schema validated in CI.
+
+- [ ] **G3** — Add stale-flag detection at release time.
+  **P2 · S ·** CI step · **Acceptance:** an expired flag fails the release lane.
+  **Depends:** G2.
+
+- [ ] **G4** — Add a reliability scorecard trend to CI (gate integrity, stub count, critical-path
+  coverage, open-handle count, observability quality).
+  **P2 · M ·** `scripts/utilities/`
+  **Acceptance:** each run publishes the scorecard; regressions are visible as a trend.
+
+- [ ] **G5** — Re-rank the February 2026 recommendation backlog against current evidence.
+  **P1 · S ·** `RECOMMENDATIONS_QUICK_REFERENCE.md`, `docs/TODO.md`
+  Those documents put RPC entrypoints (#4) on the v4.5.0 critical path while their own companion
+  analysis records that no consumer requested it. A named consumer is now asking for provisioning
+  instead.
+  **Acceptance:** a single current backlog exists; superseded documents are marked as such with a
+  pointer here.
+
+- [ ] **G6** — Consolidate the overlapping status/analysis documents at repo root and in `i-docs/`.
+  **P2 · M ·**
+  **Acceptance:** one authoritative roadmap; the rest archived with dates. The recurrence of the
+  same findings across five months is partly a documentation-discoverability failure.
+
+---
+
+## 10. Execution Waves
+
+Ordered for risk reduction. Each wave ends with a verifiable state change.
+
+### Wave 1 — Stop the bleeding (Week 1)
+`A1 A2 A4 A5 A6 A7 A3 · B1 B2 · E1`
+
+**Exit criteria:** the release gate is real; template hygiene passes; every stub fails loudly in
+production; the default test run collects only framework tests.
+**Ordering note:** B2 before B3 is deliberate — converting silent failure into loud failure takes
+hours and removes the worst risk immediately.
+
+### Wave 2 — Reliability core (Weeks 2–3)
+`D1 D2 D3 D4 D5 · F1 F3 F4 · E6 E4`
+
+**Exit criteria:** one retry implementation; policies exist and are adopted in at least one
+orchestrator; the incident behind D4 has a regression test; latency telemetry is real.
+
+### Wave 3 — Provisioning engine (Weeks 3–6) ← the customer-visible one
+`C1 C2 C3 C5 C8 · C9 C10 C11 C4 · C12 C13 C20 · D8 · E8`
+
+**Exit criteria:** `provisionServiceProgrammatic()` provisions D1 + R2 + KV + queues + secrets and
+deploys a worker into a third-party account, with no shell, returning per-resource status.
+**This is the wave that unblocks single-click self-hosted.**
+
+### Wave 4 — Rollback realism & de-shelling (Weeks 5–7)
+`B4 B3 B6 B5 · D6 D7 · C15 C16 C17 C18 C19 · E7 · G1`
+
+**Exit criteria:** rollback is implemented and tested against partial failure; both execution
+backends work; no `process.exit` outside CLI wrappers.
+
+### Wave 5 — Signal, docs, governance (Weeks 7–9)
+`E2 E3 E5 E9 · C6 C7 C14 C21 C22 · F2 F5 F6 F7 F10 · A8 A9 · B7 B8 · G5`
+
+**Exit criteria:** CI lanes are separated and self-describing; the remote-provisioning guide
+ships; the backlog is re-ranked and single-sourced.
+
+### Wave 6 — Debt paydown (Weeks 9–11)
+`F8 F9 · D9 · G2 G3 G4 G6`
+
+---
+
+## 11. Definition of Done (programme level)
+
+- [ ] The release pipeline cannot publish when any required gate fails.
+- [ ] No module on a reliability-critical path is a stub, and none can silently become one again.
+- [ ] Rollback is implemented, and its partial-failure behaviour is test-validated.
+- [ ] Critical paths stay available when best-effort side-effect stores fail.
+- [ ] Clodo can provision and deploy an existing service into a third-party Cloudflare account
+      programmatically, with no shell and no `process.exit`.
+- [ ] Concurrency behaviour is deterministic within configured bounds.
+- [ ] CI distinguishes core framework health from downstream compatibility, and emits an
+      actionable fail-only triage artifact.
+- [ ] Logger latency, error codes and orchestration phase logs are accurate enough to run an
+      incident from.
+- [ ] Post-deploy live probes are part of standard release acceptance.
+
+---
+
+## 12. Risk Register
+
+| # | Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- | --- |
+| R1 | Wave 1 turns CI red and stays red, tempting a revert of the gates | **High** | High | Expect red. Timebox a triage sprint immediately after A1–A3. Land E1 first — it removes most of the noise. Never re-add `continue-on-error`. |
+| R2 | Cloudflare API behaviour differs from wrangler's in edge cases (DO migrations, script upload manifests) | Medium | High | C15's dual backend keeps the CLI path as fallback. Do not delete `WranglerCliBackend`. |
+| R3 | Provisioning integration tests leak billable resources in a scratch account | Medium | Medium | E8 mandates teardown; dedicated account with a budget alert; name every resource with a run id and add a sweeper. |
+| R4 | Handling third-party Cloudflare tokens becomes a security liability | Medium | **High** | C17 (no shell interpolation) and C21 (secret scanning) are non-negotiable. Tokens never touch disk unencrypted, never enter a command string, never appear in logs. Add a redaction test. |
+| R5 | Scope creep — Workstream C becomes a general Cloudflare SDK | Medium | Medium | `ProvisioningPlan` is the boundary. If an API method isn't in a plan, it isn't in scope. |
+| R6 | E4 surfaces more open-handle leaks than budgeted | Medium | Medium | Land on one lane first; F3/F4 fix the two known ones before E4 becomes required. |
+| R7 | The consumer ships its own CLI before Wave 3 lands, orphaning the capability | Medium | Medium | Ship C1–C3 + C8 early and standalone — they are immediately useful to a hand-rolled CLI, keeping the consumer on the framework path. |
+| R8 | B3 rollback requires pre-deploy state the current deploy path never records | **High** | High | B4's auditor must land alongside B3 — without a state record there is nothing to roll back to. Treat them as one deliverable (reflected in the Wave 4 ordering). |
+
+---
+
+## 13. Explicitly Out Of Scope
+
+Recorded so they are not silently re-added:
+
+- **RPC entrypoint support** (`#4` in the Feb 2026 backlog) — no consumer has requested it; it was
+  ranked on projected rather than observed demand. Revisit after Wave 5 with evidence (G5).
+- **JSON config format**, **centralized compatibility dates**, **queue consumer config sugar**,
+  **`.dev.vars.example` generation** — same reasoning.
+- **Becoming a runtime framework.** Clodo does not replace the consumer's router, business logic
+  or request handling. Workstream C extends *provisioning and deployment* reach, not runtime surface.
+- **Rewriting the generator system.** It was refactored recently (2,729 → 294 lines) and is not
+  implicated in any finding here.
+
+---
+
+## 14. Progress Log
+
+| Date | Wave | Tasks closed | Notes |
+| --- | --- | --- | --- |
+| 2026-09-02 | 1 | A1–A9, B1, B2, B8, E1; B4 partial | Wave 1 complete. Details in §15. |
+| 2026-09-02 | 2 | D1, D2, D9, F1, F3, F4 | Reliability primitives shipped. Details in §16. |
+
+---
+
+## 15. Wave 1 Completion Report (2026-09-02)
+
+### Delivered
+
+| Task | Change |
+| --- | --- |
+| A1, A2 | Removed both `continue-on-error: true` from `release.yml`. |
+| A3 | `release` now declares `needs: [test, cli-integration-tests, template-hygiene, packaged-artifact]`. |
+| A4 | Removed `|| echo 'Bundle check passed'` from `check:bundle`. The script already exited non-zero correctly; only the npm script masked it. |
+| A5 | Replaced `example.com` in `templates/edge-proxy/` with the RFC 6761 reserved `.example` TLD (`api.upstream.example`). Added a required `template-hygiene` job. `npm run check:templates` now exits 0. |
+| A6 | `packaged-artifact` promoted from an inline release step to its own required job. |
+| A7 | Audited `package.json`; deleted `analyze:bundle` and `docs`, which were `echo`-only placeholders masquerading as checks. No other masking patterns remain. |
+| A8 | Added the `reliability-gates` fan-in job. Point branch protection at this single check. |
+| A9 | Rewrote `docs/CI_VALIDATION.md` with the explicit gate contract. |
+| B1 | New `src/errors/stubGuard.js`: `assertNotStub()`, `ClodoStubError`, `notImplemented()`, `ClodoNotImplementedError`, `isProductionContext()`, `CRITICAL_PATH_STUBS`. Fails safe — an absent `NODE_ENV` counts as production. |
+| B2 | Guards applied. See the finding below: only two of six modules needed one. |
+| B8 | New `docs/STUB_INVENTORY.md`. |
+| E1 | Added `.tmp/`, `tmp/`, `test-service/`, `test-api-service/`, `test-integration-service/` to `jest.config.js` ignore patterns. |
+
+### Verification
+
+- `npm run check:templates` — passes (was failing).
+- `npm run lint` — passes.
+- `npm run build` — passes; **all 44 exports validated**; `check:dist-imports` confirms every relative import resolves inside `dist/`.
+- Full jest suite — **122 suites passed, 1 skipped, 0 failed; 2312 tests passed**.
+- New `test/errors/stubGuard.test.js` — 33 tests covering the guard and each remaining stub.
+
+### Finding 1 — four of six "stubs" already had complete implementations
+
+`src/deployment/auditor.js`, `src/deployment/validator.js`,
+`src/cloudflare/domain-discovery.js` and `src/production-tester/index.js` were stubs in
+`src/` while complete implementations sat in `lib/` (969, 807, 636 lines respectively).
+Each stub's own header comment said so. They now re-export the real code.
+
+**This substantially reduces B4.** The remaining work there is `DeploymentValidator` /
+`DeploymentAuditor` *integration* into the deploy path, not authoring them.
+
+### Finding 2 — the stubs did not satisfy their own consumer's interface
+
+Worse than returning fake success: `CrossDomainCoordinator` calls
+`validator.validateDeploymentReadiness()`, `domainDiscovery.discoverDomainConfig()`,
+`auditor.logAuditEvent()` and `productionTester.runProductionTests()` — **none of which
+existed on the stubs**. Every cross-domain coordination path threw
+`TypeError: ... is not a function` on first use. The framework's flagship multi-domain
+feature has never worked.
+
+Three of those four now resolve. The fourth is a genuine API gap, tracked as B6.
+
+### Finding 3 — the rollback gap was concealed by a circular re-export
+
+`lib/shared/deployment/rollback-manager.js` presents as the full implementation but
+re-exports `@tamyla/clodo-framework/deployment`, resolving back to the `src/` stub. The gap
+looked filled from either direction. **There is no rollback implementation anywhere.**
+B3 stands as originally scoped, and risk R8 is confirmed.
+
+### Finding 4 — the test suite is flaky, not just contaminated
+
+Two consecutive full runs on identical code gave 5 failures then 0
+(`service-orchestrator-programmatic.test.js` asserting `result.success === true`). E1
+removed the contamination; this is a separate ordering/residue problem and is direct
+evidence for **E6** (deterministic fixtures with guaranteed cleanup). Raise E6's priority
+accordingly — a suite that disagrees with itself cannot gate a release, which undermines
+Workstream A.
+
+### Behaviour changes worth noting
+
+- `RollbackManager.executeRollback()` now returns `success: false` (was `true`) when
+  explicitly allowed to run as a stub, and throws in production.
+- `ServiceCreator.createService()` now returns `created: false` (was `true`), and throws
+  in production.
+- `ServiceOrchestrator.generateWithLegacyCreator()` is guarded. It has no callers and
+  fabricated a `generatedFiles` list without writing files.
+
+### Recommended next step
+
+Wave 2 as planned, but promote **E6** to run alongside D1/D2 rather than after — Finding 4
+makes fixture determinism a prerequisite for trusting every other gate.
+
+---
+
+## 16. Wave 2 Progress Report (2026-09-02)
+
+### Delivered
+
+| Task | Change |
+| --- | --- |
+| D2 | New `src/reliability/RetryPolicy.js` — bounded retry, exponential backoff with full jitter, table-driven transient/permanent classification. Permanent errors rethrow unwrapped so callers keep the original type and remediation text. 38 tests. |
+| D1 | New `src/reliability/ReliabilityPolicy.js` — `critical()` / `bestEffort()` / `compensate()` / `commit()` / `summary()`, LIFO compensation, structured events. 26 tests. |
+| D9 | New `docs/RELIABILITY_PLAYBOOK.md` (written early because the source already referenced it). |
+| F1 | Logger read its start time from the *response* while writing it to the *request*; latency was always ~0. Also fixed `composeMiddleware` in `factories.js`, which called `postprocess(response)` without the request while `MiddlewareComposer` passed both. 5 regression tests. |
+| F3 | `ModuleManager._executeHookWithTimeout` now clears its timer in a `finally`. |
+| F4 | `WranglerDeployer.executeWranglerCommand` now clears its timeout timer on `close` and `error`. |
+| — | `src/reliability` exported from `src/index.js` and added to `package.json` exports (45 validated exports, up from 44). |
+
+### Naming note
+
+`classifyError` was already exported from `lib/shared/error-handling/error-classifier.js`,
+where it classifies error *domain* (credentials / domain / network / bundle / database)
+for recovery suggestions. The retry classifier answers a different question, so it ships as
+**`classifyRetryability`**. Both are legitimate; the collision was the problem.
+
+### Verification
+
+- `npm run lint` — passes.
+- `npm run build` — passes; **45 exports validated**; dist imports resolve.
+- Full suite — **125 suites passed, 1 skipped, 0 failed; 2381 tests passed**
+  (up from 2312 at end of Wave 1).
+
+### Finding 5 — flakiness confirmed a third time
+
+`test/e2e/cli/secrets.test.js` failed once in a full run (124s, timeout-shaped) and
+passed 19/19 in isolation and on an immediate identical re-run. Combined with Finding 4,
+that is three flake instances across five full-suite runs on unchanged code.
+
+**This now blocks Workstream A's value.** Gates that were just made blocking (A1–A3) will
+produce false red builds until fixtures are deterministic. **E6 and E4 should be treated
+as P0 and scheduled next**, ahead of the rest of Wave 2.
+
+### Remaining in Wave 2
+
+- **D3** — migrate the five ad-hoc retry loops onto `RetryPolicy`. Unblocked; `RetryPolicy`
+  is deliberately API-compatible with the shapes they use.
+- **D4** — `IdempotencyPolicy`. The incident it encodes is already covered by a
+  `ReliabilityPolicy` regression test; D4 generalises the dedup keying.
+- **D5** — `SafeRotation`, for `secret-generator.js`.
+- **E4, E6** — promoted to next, per Finding 5.
