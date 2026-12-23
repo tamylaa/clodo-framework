@@ -60,4 +60,61 @@ afterEach(() => {
   }
 });
 
+/**
+ * Filesystem isolation between test files.
+ *
+ * The same reasoning as the environment snapshot above, for the same reason:
+ * `maxWorkers: 1` means every test file shares one process, and the
+ * `fs/promises` module object is shared with it.
+ *
+ * `test/database-orchestrator-unit.test.js` assigned stubs straight onto that
+ * object — `fs.mkdir = jest.fn().mockResolvedValue()` and four siblings — and
+ * restored none of them. A jest module mock would have been scoped to that
+ * file; a plain assignment is not. For the remaining 53 files of the run
+ * `fs.mkdir` resolved without creating anything, so generation wrote into
+ * directories that did not exist and `fs.writeFile` failed with ENOENT. Six
+ * suites were red on Linux and every one of them passed in isolation.
+ *
+ * That file now restores what it patches. This is the net: it cannot be
+ * defeated by a plain assignment, because it compares function identity rather
+ * than looking for mock calls in the source. It warns rather than failing, so
+ * it reports the offender without turning one mistake into a second failure.
+ */
+let FS_SNAPSHOT = null;
+
+beforeEach(async () => {
+  if (FS_SNAPSHOT) return;
+  try {
+    const mod = await import('fs');
+    const promises = mod.promises || (mod.default && mod.default.promises);
+    if (!promises) return;
+    FS_SNAPSHOT = { target: promises, methods: {} };
+    for (const name of Object.keys(promises)) {
+      if (typeof promises[name] === 'function') FS_SNAPSHOT.methods[name] = promises[name];
+    }
+  } catch {
+    FS_SNAPSHOT = null;
+  }
+});
+
+afterEach(() => {
+  if (!FS_SNAPSHOT) return;
+  const { target, methods } = FS_SNAPSHOT;
+  const restored = [];
+  for (const [name, fn] of Object.entries(methods)) {
+    if (target[name] !== fn) {
+      restored.push(name);
+      target[name] = fn;
+    }
+  }
+  if (restored.length > 0) {
+    console.warn(
+      `[clodo-tests] restored fs/promises method(s) a test replaced and did not put ` +
+      `back: ${restored.join(', ')}. Assigning onto the module object leaks into ` +
+      `every later test file; capture the original and restore it, or inject the ` +
+      `dependency instead.`
+    );
+  }
+});
+
 // Minimal common test setup (keep quiet)
