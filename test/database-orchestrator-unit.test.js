@@ -15,6 +15,9 @@ import * as cloudOps from '../src/utils/cloudflare/index.js';
 import { DatabaseOrchestrator } from '../src/database/database-orchestrator.js';
 import { createFixtureDir } from './helpers/fixtures.js';
 
+/** Real fs/promises functions, captured in beforeEach and restored in afterEach. */
+const FS_ORIGINALS = {};
+
 describe('DatabaseOrchestrator Unit Tests', () => {
   let dbOrchestrator;
   let mockExec;
@@ -36,7 +39,25 @@ describe('DatabaseOrchestrator Unit Tests', () => {
     testProjectRoot = createFixtureDir('db-orchestrator-test');
     mockOptions.projectRoot = testProjectRoot;
 
-    // Mock fs operations
+    // Mock fs operations.
+    //
+    // These assign onto the `fs/promises` module object itself, which every
+    // test file in the worker shares (maxWorkers: 1). Until the afterEach
+    // below existed they were never put back, so `fs.mkdir` stayed a stub that
+    // resolved without creating anything for the remaining 53 files of the
+    // run. Generation then wrote into directories that did not exist and
+    // `fs.writeFile` failed with ENOENT -- six suites red on Linux, all of them
+    // passing in isolation, for most of a year.
+    //
+    // Keep the originals so afterEach can restore them. Do not drop the
+    // restore: a jest module mock would be scoped to this file, but a plain
+    // assignment is not.
+    FS_ORIGINALS.access = fs.access;
+    FS_ORIGINALS.mkdir = fs.mkdir;
+    FS_ORIGINALS.writeFile = fs.writeFile;
+    FS_ORIGINALS.appendFile = fs.appendFile;
+    FS_ORIGINALS.existsSync = fs.existsSync;
+
     fs.access = jest.fn().mockResolvedValue();
     fs.mkdir = jest.fn().mockResolvedValue();
     fs.writeFile = jest.fn().mockResolvedValue();
@@ -58,6 +79,12 @@ describe('DatabaseOrchestrator Unit Tests', () => {
   });
 
   afterEach(() => {
+    // Put the real fs/promises functions back; see beforeEach.
+    for (const [name, fn] of Object.entries(FS_ORIGINALS)) {
+      if (fn === undefined) delete fs[name];
+      else fs[name] = fn;
+    }
+
     // Restore global fetch if it was mocked
     if (global.fetch && global.fetch.mockRestore) {
       global.fetch.mockRestore();
