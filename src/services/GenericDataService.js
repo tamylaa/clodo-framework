@@ -410,11 +410,11 @@ export class GenericDataService {
 
   /**
    * Find all records with pagination and security limits
-   * @param {Object} options - Query options
-   * @param {number} options.limit - Maximum records to return (default: configured default, max: configured max)
-   * @param {number} options.offset - Number of records to skip (default: 0)
-   * @param {Object} options.orderBy - Sort options {field: 'asc'|'desc'}
-   * @param {Object} options.where - Filter criteria
+   * @param {Object} [options] - Query options
+   * @param {number} [options.limit] - Maximum records to return (default: configured default, max: configured max)
+   * @param {number} [options.offset=0] - Number of records to skip
+   * @param {Object} [options.orderBy] - Sort options {field: 'asc'|'desc'}
+   * @param {Object} [options.where] - Filter criteria
    * @returns {Promise<Object>} Paginated result with data, total, limit, offset
    */
   async findAll(options = {}) {

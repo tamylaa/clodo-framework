@@ -112,6 +112,8 @@ export class VectorStore {
 /**
  * Semantic search helper combining AI embeddings with Vectorize
  */
+/** @typedef {import('../ai/client.js').AIClient} AIClient */
+
 export class VectorSearch {
   /**
    * @param {VectorStore} vectorStore - Vector store instance
