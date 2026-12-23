@@ -12,8 +12,14 @@
   "module": "dist/index.js",
   "types": "types/index.d.ts",
   "exports": {
-    ".": "./dist/index.js",
-    "./runtime": "./dist/runtime.js",
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./types/runtime.d.ts",
+      "default": "./dist/runtime.js"
+    },
     "./services": "./dist/services/GenericDataService.js",
     "./schema": "./dist/schema/SchemaManager.js",
     "./modules": "./dist/modules/ModuleManager.js",
