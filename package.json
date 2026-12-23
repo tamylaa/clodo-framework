@@ -147,6 +147,7 @@
     "check:worker-safe:dist": "node scripts/utilities/check-worker-safe.js --dist",
     "sync:version": "node scripts/utilities/sync-version.js",
     "check:version": "node scripts/utilities/sync-version.js --check",
+    "version": "node scripts/utilities/sync-version.js",
     "check:imports": "node scripts/utilities/check-import-paths.js",
     "check:dist-imports": "node scripts/utilities/check-dist-imports.js",
     "check:all": "npm run type-check && npm run test",
@@ -254,7 +255,8 @@
           "assets": [
             "CHANGELOG.md",
             "package.json",
-            "package-lock.json"
+            "package-lock.json",
+            "src/version/version.js"
           ],
           "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
         }
