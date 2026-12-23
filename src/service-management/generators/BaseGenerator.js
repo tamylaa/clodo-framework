@@ -216,9 +216,23 @@ export class BaseGenerator {
           await new Promise(resolve => setTimeout(resolve, 10));
         }
         
-        // Verify the file was written successfully by checking it exists
-        await fs.access(fullPath, fs.constants.F_OK);
-        
+        // Verify by reading the bytes back, not by checking the path exists.
+        //
+        // fs.access only proves something is at the path. When a write produced
+        // nothing -- a mocked fs left in place by an earlier module, a
+        // zero-length write, a directory replaced underneath us -- access still
+        // succeeded, this logged "Generated:", and the caller found out several
+        // layers later as "ENOENT: no such file or directory, open '<path>'"
+        // from whatever read the file next, naming neither the generator nor
+        // the write. Compare the content instead, and fail here where the
+        // filename and the attempt number are still in hand.
+        const readBack = await fs.readFile(fullPath, 'utf8');
+        if (readBack.length !== content.length) {
+          throw new Error(
+            `wrote ${content.length} bytes to ${fullPath} but read back ${readBack.length}`
+          );
+        }
+
         this.logger.info(`Generated: ${relativePath}`);
         return; // Success
       } catch (error) {
