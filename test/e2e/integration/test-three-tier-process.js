@@ -8,6 +8,7 @@ import { ServiceOrchestrator } from '@tamyla/clodo-framework/service-management'
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -95,7 +96,7 @@ async function testInteractiveThreeTierProcess() {
   console.log('🧪 TESTING INTERACTIVE THREE-TIER PROCESS');
   console.log('=========================================\n');
 
-  const testOutputDir = path.join(__dirname, 'interactive-test-output');
+  const testOutputDir = createFixtureDir('three-tier');
 
   try {
     // Create orchestrator with mocked handlers

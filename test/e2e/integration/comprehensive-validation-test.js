@@ -6,6 +6,7 @@ import { execSync, spawn } from 'child_process';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -14,7 +15,7 @@ async function comprehensiveServiceValidation() {
   console.log('=====================================\n');
 
   const testServiceName = 'comprehensive-test-service';
-  const testOutputDir = path.join(__dirname, 'validation-test-output');
+  const testOutputDir = createFixtureDir('validation-test');
 
   try {
     // Phase 1: Generate Service

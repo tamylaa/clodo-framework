@@ -18,16 +18,15 @@ await jest.unstable_mockModule('../../../lib/shared/utils/framework-config.js', 
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
-
-// Use proper directory resolution for Jest (instead of import.meta.url)
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('GenerationEngine CLI Integration Tests', () => {
   const cliPath = path.join(process.cwd(), 'cli', 'clodo-service.js');
   const testServiceName = 'test-service-integration';
-  const testOutputDir = path.join(__dirname, 'test-output', testServiceName);
+  // [E6] Fixture directories live under the per-run temp root, never in the repo.
+  // This previously wrote to test/test-output/, which left untracked files in the
+  // working tree after every run and was not covered by .gitignore.
+  const testOutputDir = path.join(createFixtureDir('generation-engine'), testServiceName);
 
   // Clean up before and after tests
   beforeEach(() => {

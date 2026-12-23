@@ -97,6 +97,7 @@
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
     "test:ci": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests --testPathIgnorePatterns=\"/node_modules/|/dist/|/test-output/|/coverage/|/backups/|/i-docs/|/generated/|/clodo-dev-site/|/[.]tmp/|/tmp/|/test-service/|/test-api-service/|/test-integration-service/|test/cli-integration\"",
     "test:unit": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "test:handles": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --config jest.openhandles.config.js --runInBand",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:ci-core": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --runInBand test/templates test/orchestration test/utils --verbose",
