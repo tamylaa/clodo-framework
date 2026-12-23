@@ -248,16 +248,10 @@ export class BaseGenerator {
           try {
             siblings = (await fs.readdir(root)).join(', ') || '<empty>';
           } catch (e) { siblings = `<${e.code}>`; }
-          const ident = (fn) =>
-            typeof fn !== 'function' ? String(fn)
-              : (fn._isMockFunction ? 'MOCK' : (fn.name || 'anon')) +
-                '/' + (String(fn).includes('[native code]') ? 'native' : 'js');
           where =
             ` [parent ${parent} exists=${await fs.access(parent).then(() => true).catch(() => false)};` +
             ` servicePath exists=${await fs.access(this.servicePath).then(() => true).catch(() => false)};` +
-            ` ${root} contains: ${siblings};` +
-            ` fs.writeFile=${ident(fs.writeFile)} fs.mkdir=${ident(fs.mkdir)}` +
-            ` fs.access=${ident(fs.access)} contentType=${typeof content} len=${content && content.length}]`;
+            ` ${root} contains: ${siblings}]`;
         }
         this.logger.warn(`Write attempt ${attempt}/${maxRetries} failed for ${relativePath}: ${error.message}${where}`);
         if (attempt < maxRetries) {
