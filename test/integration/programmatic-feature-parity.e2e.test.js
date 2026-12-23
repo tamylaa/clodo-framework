@@ -92,8 +92,10 @@ describe('Programmatic createService - feature parity (D1/KV/R2)', () => {
       expect(configExists).toBe(true);
       const configContent = await fs.readFile(configPath, 'utf8');
 
-      // Should import from the framework package
-      expect(configContent).toMatch(/from\s+'@tamyla\/clodo-framework'/);
+      // Should import from the Worker-safe subpath, never the package root:
+      // the root reaches child_process and cannot be bundled for Workers.
+      expect(configContent).toMatch(/from\s+'@tamyla\/clodo-framework\/runtime'/);
+      expect(configContent).not.toMatch(/from\s+'@tamyla\/clodo-framework';/);
 
       if (expectsDurable) {
         // Durable bindings should be referenced somewhere in the middleware config
