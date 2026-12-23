@@ -1115,3 +1115,153 @@ the largest gap. `C1`–`C14` (provisioning beyond D1), `C15` (de-shelling),
 `B3`. Every other reliability claim is downstream of being able to undo a
 deployment, and the gate work in Workstream A is what makes a rollback test
 meaningful.
+
+## 19. Packaging Report (2026-12-23)
+
+Continuation of section 18. The question was whether the Worker-safe surface is
+good enough to publish on its own. It is now; it was not when the session
+started.
+
+### Finding 17 — every published version is unbundlable, not just 4.6.3
+
+Nine tarballs downloaded from the registry and bundled with
+`esbuild --platform=browser --conditions=worker`:
+
+| Version | `./worker` | root entry | Node builtins reached from root |
+| --- | --- | --- | --- |
+| 1.0.0 | fails (15) | fails (167) | `child_process`, `crypto`, `fs`, `fs/promises`, `http`, `https`, `os`, `path`, `readline`, `readline/promises`, `url`, `util` |
+| 2.0.0 | fails (15) | fails (167) | same |
+| 3.2.5 | fails (20) | fails (149) | same, less `os` |
+| 4.0.13 | **bundles** | fails (148) | same |
+| 4.3.0 – 4.6.3 | fails (3) | fails (148–153) | same |
+
+`./worker` was clean only at 4.0.13, and only because `FrameworkInfo.js` did not
+exist yet; it arrived before 4.3.0 carrying `fs`, `path` and `url`. Even at
+4.0.13 every shipped template imported middleware from the root, so every
+generated service failed to build. 99 versions published between 2025-10-09 and
+2026-02-18 and nobody reported it, which says how far anyone got.
+
+SQL identifier interpolation (`conditions.push(\`${key} = ?\`)`, five sites) is
+present in every version back to 1.0.0, with
+`GenericRouteHandler.js:56` feeding `url.searchParams` into the column position.
+
+### Finding 18 — eight defects in the binding helpers, found by testing them
+
+The binding utilities had no tests. 87 contract tests now drive each family
+against a mock of the binding it wraps. Writing them, and driving the packaged
+tarball from a consumer Worker, found eight defects — a hit rate that is the
+argument for having written them:
+
+| | Defect |
+| --- | --- |
+| `kv/storage.js` | `setMany(['a','b'])` wrote one key named `"0"` |
+| `vectorize/store.js` | `chunkText` never terminated when `overlap >= chunkSize` |
+| `services/` | `GenericDataService` needed a client nothing implemented |
+| `schema/SchemaManager.js` | five application tables registered at import |
+| `cache/upstash.js` | command arguments interpolated into the REST path unencoded |
+| `services/GenericDataService.js` | `findAll` dropped unknown option keys |
+| `vectorize/store.js` | `VectorSearch` double-unwrapped an `EmbeddingHelper` |
+| `analytics/writer.js` | `error(err)` threw; re-wrapping a writer threw at first write |
+
+Each fix was verified by planting its failure and watching the test fail.
+
+Of the 24 tests written in the second pass, seven failed on first run and five
+of those were the tests misusing the API rather than defects: `R2Storage.list`
+is positional, `createMessage` returns a builder, `EventTracker.apiRequest`
+takes `(method, path, props)`, `ServiceBindingClient` calls
+`binding.fetch(url, init)` rather than passing a `Request`, and
+`EmbeddingHelper` wants an `AIClient` rather than a raw AI binding. Reading the
+signature before writing the assertion is cheaper than diagnosing the failure
+afterwards.
+
+### Finding 19 — two of the defects were silent, which is the worse kind
+
+`findAll({ filters: { tenantId } })` ran with no `WHERE` clause and returned
+every row in the table. `find()`, `count()` and `paginate()` all take their
+criteria positionally while `findAll` takes `{ where }`, so the wrong key is a
+fair guess, and nothing said so. `GenericDataService` already refuses an
+undeclared *column* rather than quoting it (S1); an undeclared *option* now
+gets the same treatment.
+
+`VectorSearch` indexed element 0 of whatever its embedding source returned,
+which is right for an `AIClient` and wrong for the `EmbeddingHelper` exported
+from the same module — the result was a scalar where Vectorize wants a vector.
+
+Both were found by driving the built tarball from a consumer Worker, not by the
+test suite: the tests were written against the same reading of the API as the
+implementation.
+
+### Finding 20 — generated declarations would have shipped types worse than `any`
+
+`tsc --allowJs --declaration` over the Worker-safe surface produces 83 `.d.ts`
+files. Before any JSDoc was corrected, 18 nested option parameters were
+documented as required when the code defaults them, and 16 parent option bags
+likewise. A consumer calling `kv.set('k', v)` would have been told to pass
+`options`, and passing `{}` would then have been rejected for missing members.
+Under `strict` that is worse than no types at all, because it is wrong with
+authority. All 34 were bracketed before the first build.
+
+The packaging script therefore carries two gates, each verified by planting its
+failure:
+
+- **exports-integrity** — every target named in the exports map must exist in
+  the staged package.
+- **untyped ratchet** — a subpath with no generated declaration fails the
+  build. Added after a deliberately wrong `types` path fell through to the
+  `else` branch and shipped untyped without complaint.
+
+`npm run build:runtime`: 68 files, 26 subpaths, zero dependencies, 83 `.d.ts`,
+26/26 subpaths typed, all 26 bundling clean for the Workers target. A consumer
+Worker exercising KV, Upstash, Vectorize, Workers AI, Analytics Engine and D1
+bundles to 25.5 kB minified with no warnings and runs.
+
+### Finding 21 — the rollback gap is a live `TypeError`, not a missing feature
+
+`MultiDomainOrchestrator.executeRollback()` calls
+`this.stateManager.executeRollback(...)`. `StateManager` has `addRollbackAction`
+and `getRollbackPlan` and no `executeRollback`, so the flagship multi-domain
+path throws `TypeError: this.stateManager.executeRollback is not a function` on
+first use. Verified by running it.
+
+That is `B3` surfacing as a live error rather than an absence, and it is why the
+deployment half was not extracted alongside the runtime: roughly 26,000 lines of
+otherwise-real deployment code sit behind an entry point that cannot complete
+its headline operation.
+
+### Finding 22 — two test files tested nothing and one of them broke on a free port
+
+`test/test/` held generator output committed in 3341508. The unit file asserted
+that object literals hold the values it had just written into them, importing
+nothing from the framework. The integration file probed
+`http://localhost:8787/health`, treated any answer as "the server is up", then
+asserted the answer came from the generated service named `test`. 8787 is
+wrangler's default port, so any dev server running on the machine turned the
+suite red — which is how it was found. Both removed.
+
+Separately, `clodo doctor --json` reports build detritus as critical secrets
+findings: `SecretsManager` skips `node_modules`, `.git` and `dist`
+(`src/security/SecretsManager.js:45`) but does not read `.gitignore`, so a
+stale fixture under `tmp/` was reported as a leaked Stripe key. Not fixed —
+tooling half, out of scope for the runtime extraction.
+
+### State at the end of the session
+
+- `npm run test:ci`: 126 suites, 2414 tests, 22 skipped, 249 s, exit 0.
+- `lint`, `check:version`, `check:templates`, `type-check`,
+  `check:worker-safe` (30/30 entries): all pass.
+- `@tamyla/clodo-runtime` 0.1.0 builds and packs to a 137.8 kB tarball.
+- **No registry operation has been run.** Publishing the runtime package and
+  deprecating `@tamyla/clodo-framework@<=4.6.3` both remain outstanding.
+
+One caveat on the suite: an earlier run of the same commit failed
+`worker-middleware-integration` and `migrate-middleware-legacy-to-contract` with
+`ENOENT` reading back a file each had just written into its own fixture
+directory. Both pass in isolation and both passed on re-run. The first file has
+carried a "flaky on some CI environments due to cross-platform filesystem
+timing" note since before this branch. Not reproducible on demand, so recorded
+rather than fixed.
+
+### Still open, unchanged
+
+`B3` remains the largest gap and now has a reproduction (Finding 21). The rest
+of section 18's open list is unchanged.
