@@ -24,9 +24,17 @@ import { RollbackManager } from '../deployment/rollback-manager.js';
 import { DomainDiscovery } from '../cloudflare/domain-discovery.js';
 import { DatabaseOrchestrator } from '../database/database-orchestrator.js';
 import { EnhancedSecretManager } from '../utils/deployment/secret-generator.js';
-import { ProductionTester } from '../production-tester/index.js';
+import {
+  ProductionTester,
+  // URL-scoped probes. These are module functions in
+  // lib/shared/monitoring/health-checker.js, NOT methods on ProductionTester —
+  // which is what the two call sites below assumed. See [B6].
+  comprehensiveHealthCheck,
+  quickHealthCheck
+} from '../production-tester/index.js';
 import { DeploymentAuditor } from '../deployment/auditor.js';
 import { ConfigurationCacheManager } from '../utils/deployment/config-cache.js';
+import { notImplemented } from '../errors/stubGuard.js';
 
 export class CrossDomainCoordinator {
   constructor(options = {}) {
@@ -608,16 +616,21 @@ export class CrossDomainCoordinator {
     // Verify each successfully deployed domain
     for (const domain of coordination.results.successful) {
       try {
-        const verification = await this.modules.productionTester.runProductionTests(
-          this.getDomainUrl(domain.domain),
-          { 
-            environment: coordination.options.environment,
-            testSuites: ['health', 'endpoints', 'integration']
-          }
+        // `productionTester.runProductionTests(url, options)` was called here and
+        // does not exist on ProductionTester — or anywhere else in the package —
+        // so every cross-domain verification threw TypeError on first use. The
+        // argument passed was a URL, so the URL-scoped probe is the right call;
+        // ProductionTester's own runFullTestSuite() is environment-scoped and
+        // takes no URL. [B6]
+        const verification = await comprehensiveHealthCheck(
+          this.getDomainUrl(domain.domain)
         );
 
-        if (verification.failed > 0) {
-          throw new Error(`${verification.failed} tests failed`);
+        const failed = verification.summary.total - verification.summary.passed;
+        if (failed > 0) {
+          throw new Error(
+            `${failed} of ${verification.summary.total} health checks failed`
+          );
         }
 
         console.log(`     ✅ ${domain.domain}: verification passed`);
@@ -781,12 +794,22 @@ export class CrossDomainCoordinator {
     for (const [resourceKey, resource] of this.portfolio.sharedResources.databases) {
       console.log(`       📊 Shared database: ${resourceKey} (used by ${resource.domains.join(', ')})`);
       
-      // Ensure shared database is ready for all domains
-      await this.modules.databaseOrchestrator.coordinateSharedDatabase(
-        resource.config,
-        resource.domains,
-        coordination.options.environment
-      );
+      // `DatabaseOrchestrator.coordinateSharedDatabase()` does not exist — not
+      // under this or any other name. Unlike the other calls on this path it is
+      // a genuine capability gap, not a rename: nothing in the package
+      // coordinates one database shared across several domains. It threw
+      // TypeError here, which reads like a bug in the caller rather than a
+      // missing feature, so make the gap explicit instead.
+      //
+      // DatabaseOrchestrator does offer applyMigrationsAcrossEnvironments(),
+      // createEnvironmentBackup() and performSafeDataCleanup(); none of them
+      // take a domain set.
+      notImplemented('CrossDomainCoordinator.coordinateDatabases (shared database)', {
+        resource: resourceKey,
+        domains: resource.domains,
+        environment: coordination.options.environment,
+        tracking: 'docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md [B6]'
+      });
     }
 
     console.log('     ✅ Database coordination completed');
@@ -887,7 +910,12 @@ export class CrossDomainCoordinator {
       try {
         console.log(`       🚀 Deploying ${domain}...`);
         
-        const deployResult = await this.modules.orchestrator.deployDomain(domain, {
+        // Was `orchestrator.deployDomain(...)`, which MultiDomainOrchestrator
+        // does not define — the method is `deploySingleDomain`, with an
+        // identical (domain, deploymentOptions) signature. Same defect class as
+        // the productionTester calls: a coordinator calling an interface its
+        // module never had. [B6]
+        const deployResult = await this.modules.orchestrator.deploySingleDomain(domain, {
           environment: coordination.options.environment,
           skipValidation: true, // Already validated
           coordinationMode: true
@@ -1004,13 +1032,18 @@ export class CrossDomainCoordinator {
 
     const healthPromises = monitoringSession.domains.map(async (domain) => {
       try {
-        const healthResult = await this.modules.productionTester.quickHealthCheck(
-          this.getDomainUrl(domain)
-        );
+        // Was `this.modules.productionTester.quickHealthCheck(...)`.
+        // quickHealthCheck is a module function, not a method on
+        // ProductionTester, so this threw TypeError on first use. It also read
+        // `healthResult.failed`, which quickHealthCheck never returns — it
+        // returns `{ isHealthy, details }` / `{ isHealthy, error }`, so
+        // `undefined === 0` was false and every domain reported unhealthy even
+        // had the call resolved. [B6]
+        const healthResult = await quickHealthCheck(this.getDomainUrl(domain));
 
         const healthStatus = {
           domain,
-          status: healthResult.failed === 0 ? 'healthy' : 'unhealthy',
+          status: healthResult.isHealthy ? 'healthy' : 'unhealthy',
           timestamp: new Date(),
           details: healthResult
         };
