@@ -37,9 +37,9 @@ export class AnalyticsWriter {
   /**
    * Write a data point to Analytics Engine
    * @param {Object} dataPoint - Data point to write
-   * @param {string[]} dataPoint.indexes - Index values (up to 1)
-   * @param {string[]} dataPoint.blobs - Blob values (up to 20)
-   * @param {number[]} dataPoint.doubles - Double values (up to 20)
+   * @param {string[]} [dataPoint.indexes] - Index values (up to 1)
+   * @param {string[]} [dataPoint.blobs] - Blob values (up to 20)
+   * @param {number[]} [dataPoint.doubles] - Double values (up to 20)
    */
   write(dataPoint) {
     this.dataset.writeDataPoint({

@@ -186,7 +186,11 @@ every name it declares is really exported, because `tsc --noEmit` checks a
 `.d.ts` against itself and not against the JavaScript.
 
 Checked against a `strict` consumer project, these are the mistakes the types
-reject rather than merely decorate:
+reject rather than merely decorate. Note what that check does **not** prove:
+0.1.0 rejected these eight and also rejected `findAll({ where })` and
+`write({ blobs })`, because seven option properties the code defaults were
+documented as required. Testing that wrong code fails is only half the job;
+0.1.1 tests that right code compiles.
 
 | Mistake | |
 | --- | --- |
@@ -203,6 +207,24 @@ Cloudflare's ambient binding types (`KVNamespace`, `R2Bucket`, `D1Database`, …
 are an **optional peer dependency**. The runtime code needs none of it, so
 JavaScript consumers can skip it; TypeScript consumers almost certainly have
 `@cloudflare/workers-types` already.
+
+One thing that will bite you, and it is not this package's doing:
+`@cloudflare/workers-types` redeclares `Request`, `crypto`, `ReadableStream` and
+about ninety other names that TypeScript's default DOM lib also declares. Unless
+you turn the DOM lib off you get a wall of `TS6200: Definitions of the following
+identifiers conflict` pointing at Cloudflare's `.d.ts`, which looks like a
+problem here and is not:
+
+```jsonc
+{
+  "compilerOptions": {
+    "lib": ["ES2022"],              // not "DOM" — workers-types replaces it
+    "types": ["@cloudflare/workers-types"],
+    "moduleResolution": "bundler",
+    "strict": true
+  }
+}
+```
 
 ## Status
 
