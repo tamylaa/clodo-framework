@@ -229,28 +229,47 @@ export class EmbeddingHelper {
   }
 
   /**
-   * Chunk text for long documents
+   * Chunk text for long documents.
+   *
+   * `overlap` must be smaller than `chunkSize`. With overlap >= chunkSize the
+   * cursor advanced by `chunkSize - overlap <= 0` each pass, so this loop never
+   * terminated: it spun allocating chunks until the runtime killed the request.
+   * embedDocument() calls straight through to here, so the hang was reachable
+   * from the documented path. It throws now rather than clamping, because a
+   * silently corrected chunking config produces embeddings that do not match
+   * what the caller asked for.
+   *
    * @param {string} text - Text to chunk
-   * @param {Object} options - Chunking options
+   * @param {Object} [options] - Chunking options
+   * @param {number} [options.chunkSize=500] - Characters per chunk, > 0
+   * @param {number} [options.overlap=50] - Characters shared with the previous
+   *   chunk; must be < chunkSize
+   * @returns {Array<{text: string, start: number, end: number}>}
+   * @throws {RangeError} when chunkSize <= 0 or overlap is outside [0, chunkSize)
    */
   chunkText(text, options = {}) {
-    const chunkSize = options.chunkSize || 500;
-    const overlap = options.overlap || 50;
-    
-    const chunks = [];
-    let start = 0;
-    
-    while (start < text.length) {
-      const end = Math.min(start + chunkSize, text.length);
-      chunks.push({
-        text: text.slice(start, end),
-        start,
-        end
-      });
-      start = end - overlap;
-      if (start >= text.length - overlap) break;
+    const chunkSize = options.chunkSize ?? 500;
+    const overlap = options.overlap ?? 50;
+
+    if (!Number.isFinite(chunkSize) || chunkSize <= 0) {
+      throw new RangeError(`chunkText: chunkSize must be a positive number, got ${chunkSize}.`);
     }
-    
+    if (!Number.isFinite(overlap) || overlap < 0 || overlap >= chunkSize) {
+      throw new RangeError(
+        `chunkText: overlap must be >= 0 and < chunkSize (${chunkSize}), got ${overlap}.`
+      );
+    }
+
+    const chunks = [];
+    if (typeof text !== 'string' || text.length === 0) return chunks;
+
+    const stride = chunkSize - overlap; // > 0, guaranteed above
+    for (let start = 0; start < text.length; start += stride) {
+      const end = Math.min(start + chunkSize, text.length);
+      chunks.push({ text: text.slice(start, end), start, end });
+      if (end === text.length) break;
+    }
+
     return chunks;
   }
 
