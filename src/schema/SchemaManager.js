@@ -142,6 +142,26 @@ export class SchemaManager {
     const tableName = schema.tableName;
     const columns = Object.keys(schema.columns);
 
+    /**
+     * Allowlist an identifier against the model's declared columns.
+     *
+     * `where` keys and `fields` entries were interpolated directly into the
+     * statement (`WHERE ${key} = ?`, `SELECT ${fields}`) while the values beside
+     * them were correctly bound. `columns` was already computed on the line
+     * above and never consulted. GenericRouteHandler feeds arbitrary URL query
+     * parameter names into `where`, so the column position was reachable from
+     * untrusted input.
+     */
+    const assertColumn = (name, context) => {
+      if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(schema.columns, name)) {
+        throw new Error(
+          `Unknown column '${name}' in ${context} for model '${modelName}'. ` +
+          `Allowed columns: ${columns.join(', ')}`
+        );
+      }
+      return name;
+    };
+
     let result;
     let parameterMapping = [];
 
@@ -168,6 +188,17 @@ export class SchemaManager {
         } else if (params.where) {
           const conditions = [];
           Object.entries(params.where).forEach(([key, value]) => {
+            assertColumn(key, 'where');
+            if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+              const operators = Object.keys(value).filter((k) => k.startsWith('$'));
+              if (operators.length > 0) {
+                throw new Error(
+                  `Query operators (${operators.join(', ')}) are not implemented for model ` +
+                  `'${modelName}'. Column '${key}' received an operator object; pass a plain ` +
+                  'value for equality matching.'
+                );
+              }
+            }
             conditions.push(`${key} = ?`);
             whereParams.push(value);
             parameterMapping.push(`where.${key}`);
@@ -175,7 +206,9 @@ export class SchemaManager {
           whereClause = `WHERE ${conditions.join(' AND ')}`;
         }
 
-        const selectFields = params.fields ? params.fields.join(', ') : columns.join(', ');
+        const selectFields = params.fields
+          ? params.fields.map((f) => assertColumn(f, 'fields')).join(', ')
+          : columns.join(', ');
         result = {
           sql: `SELECT ${selectFields} FROM ${tableName} ${whereClause}`,
           params: whereParams

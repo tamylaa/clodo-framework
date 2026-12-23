@@ -9,6 +9,24 @@ import { moduleManager } from '../modules/ModuleManager.js';
 
 export class GenericRouteHandler {
   /**
+   * Query-string suffixes mapped to filter operators, longest first.
+   *
+   * Keep in step with `GenericDataService.QUERY_OPERATORS`. Before this existed,
+   * the handler emitted `$gt` / `$lt` / `$like` objects that no code consumed,
+   * so `?age_gt=30` quietly filtered on equality against an object.
+   *
+   * @type {ReadonlyArray<{suffix: string, operator: string}>}
+   */
+  static QUERY_SUFFIXES = Object.freeze([
+    { suffix: '_gte', operator: '$gte' },
+    { suffix: '_lte', operator: '$lte' },
+    { suffix: '_like', operator: '$like' },
+    { suffix: '_ne', operator: '$ne' },
+    { suffix: '_gt', operator: '$gt' },
+    { suffix: '_lt', operator: '$lt' }
+  ]);
+
+  /**
    * Create a new GenericRouteHandler instance
    * @param {Object} d1Client - D1 database client
    * @param {string} modelName - Name of the model
@@ -408,16 +426,13 @@ export class GenericRouteHandler {
       // Skip pagination params
       if (['page', 'limit', 'offset'].includes(key)) continue;
 
-      // Handle different query types
-      if (key.endsWith('_gt')) {
-        const field = key.slice(0, -3);
-        criteria[field] = { $gt: value };
-      } else if (key.endsWith('_lt')) {
-        const field = key.slice(0, -3);
-        criteria[field] = { $lt: value };
-      } else if (key.endsWith('_like')) {
-        const field = key.slice(0, -5);
-        criteria[field] = { $like: value };
+      // Map a `_<op>` suffix to the operator object the data service
+      // understands. Longest suffix first, so `_gte` is not matched as `_gt`
+      // with a trailing 'e' on the column name.
+      const suffix = GenericRouteHandler.QUERY_SUFFIXES.find((s) => key.endsWith(s.suffix));
+
+      if (suffix && key.length > suffix.suffix.length) {
+        criteria[key.slice(0, -suffix.suffix.length)] = { [suffix.operator]: value };
       } else {
         criteria[key] = value;
       }
