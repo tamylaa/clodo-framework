@@ -1,7 +1,7 @@
 {
   "name": "@tamyla/clodo-framework",
   "version": "4.6.3",
-  "description": "Reusable framework for Clodo-style software architecture on Cloudflare Workers + D1",
+  "description": "Node-side toolchain for Cloudflare Workers + D1 services: scaffolding, schema and config validation, secrets and deployment. Cannot be bundled for the Workers runtime \u2014 for code that runs inside a Worker install @tamyla/clodo-runtime.",
   "type": "module",
   "sideEffects": [
     "**/worker/**",

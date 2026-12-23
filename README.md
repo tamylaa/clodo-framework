@@ -17,7 +17,7 @@ and that the multi-domain feature threw `TypeError` on first use.
 **What is verified by a check that runs on every build**
 
 - The Worker-facing entry points import nothing from Node — enforced by
-  `npm run check:worker-safe` across 27 entry points, which fails the build and
+  `npm run check:worker-safe` across 30 entry points, which fails the build and
   names the offending import chain.
 - `templates/minimal`'s imports bundle for the Workers target at ~5 KB.
 - SQL identifiers in the generic CRUD layer are allowlisted against the
@@ -43,27 +43,49 @@ Open work is tracked with stable task IDs in
 [docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md](docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md);
 what is real and what is not is in [docs/STUB_INVENTORY.md](docs/STUB_INVENTORY.md).
 
-> **Importing in a Worker:** use `@tamyla/clodo-framework/runtime`, not the
-> package root. The root re-exports the CLI and deployment orchestrators, which
-> need `child_process` and cannot be bundled for the Workers runtime. See
-> [Worker runtime vs Node tooling](#worker-runtime-vs-node-tooling).
+> **Writing Worker code? Install
+> [`@tamyla/clodo-runtime`](https://www.npmjs.com/package/@tamyla/clodo-runtime)
+> instead.** It is the Worker-safe half of this package, extracted and published
+> on its own, with no path from any of its entry points to a Node builtin. This
+> package — the root — re-exports the CLI and the deployment orchestrators, which
+> need `child_process` and **cannot be bundled for the Workers runtime at all**.
+> See [Worker runtime vs Node tooling](#worker-runtime-vs-node-tooling).
 
 ## Worker runtime vs Node tooling
 
-| | Runs where | Import from | May import |
+These are two products. Keeping them apart is the single most important thing to
+understand about this package, because mixing them up does not fail at runtime —
+it fails at bundle time, with a resolver error naming a module you never
+imported.
+
+| | Runs where | Install | May import |
 | --- | --- | --- | --- |
-| **Runtime** | inside a Worker | `@tamyla/clodo-framework/runtime` and leaf subpaths (`/routing`, `/services`, `/schema`, `/middleware`, `/utilities/*`) | nothing from Node |
+| **Runtime** | inside a Worker | **`@tamyla/clodo-runtime`** — recommended | nothing from Node |
+| Runtime (in-package) | inside a Worker | `@tamyla/clodo-framework/runtime` and leaf subpaths — same code, still supported | nothing from Node |
 | **Tooling** | Node: CLI, CI, your build | `@tamyla/clodo-framework` | anything |
 
 ```js
 // In a Worker
 import {
   createCorsMiddleware, createErrorHandler, composeMiddleware
-} from '@tamyla/clodo-framework/runtime';
+} from '@tamyla/clodo-runtime';
 
 // In a build script or CI
 import { ServiceOrchestrator } from '@tamyla/clodo-framework';
 ```
+
+**Why a separate package rather than just the subpath.** The subpath is gated by
+`npm run check:worker-safe` and is clean. But the root is one typo away, every
+version published before 4.7.0 had templates that imported it, and nothing in a
+bundler's error message tells you which half you reached. `@tamyla/clodo-runtime`
+contains no Node-facing code to reach by accident: 26 entry points, zero
+dependencies, each one verified to bundle for `--platform=browser
+--conditions=worker` on every build. If you are writing Worker code and nothing
+else, install that and you cannot get this wrong.
+
+Versions of **this** package up to and including 4.6.3 are deprecated on npm for
+exactly this reason — in every one of them, the documented way to import
+middleware was the root, so every generated service failed to build.
 
 ## 📚 Documentation
 
