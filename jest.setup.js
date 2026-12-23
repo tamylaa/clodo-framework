@@ -60,4 +60,33 @@ afterEach(() => {
   }
 });
 
+/**
+ * Discard module mocks between test files.
+ *
+ * `jest.unstable_mockModule` registrations are recorded in the worker's ESM
+ * module registry, and with `maxWorkers: 1` every test file shares one worker.
+ * Seven suites mock `fs` or `fs/promises` and none of them restore, so once any
+ * of them had run, every later file in the same worker imported the mock.
+ *
+ * The damage was invisible on Windows and total on Linux, because the only
+ * thing that decides whether a mocking suite runs before or after its victims
+ * is the order jest happens to enumerate files in. On Linux five of the seven
+ * run before the generator suites: `BaseGenerator` then called a mocked
+ * `fs.mkdir` (a no-op that resolves), a mocked `fs.access` (resolves, so the
+ * directory "exists"), and a mocked `fs.writeFile` that rejects with ENOENT.
+ * Generation reported success having written nothing, and the failure surfaced
+ * layers away as a missing package.json. Deleting two unrelated test files was
+ * enough to flip one Windows run into the same state.
+ *
+ * resetModules() drops the registry so the next file re-imports the real
+ * modules. It is a blunt instrument; the precise fix is for each mocking suite
+ * to restore what it replaced, which is worth doing and is not this change.
+ */
+afterEach(async () => {
+  // `jest` is not injected as a global under --experimental-vm-modules, so it
+  // has to be imported where it is used.
+  const { jest } = await import('@jest/globals');
+  jest.resetModules();
+});
+
 // Minimal common test setup (keep quiet)
