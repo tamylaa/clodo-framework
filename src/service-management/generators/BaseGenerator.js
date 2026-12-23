@@ -237,7 +237,23 @@ export class BaseGenerator {
         return; // Success
       } catch (error) {
         lastError = error;
-        this.logger.warn(`Write attempt ${attempt}/${maxRetries} failed for ${relativePath}: ${error.message}`);
+        // ENOENT from writeFile means the parent directory is gone, which
+        // should be impossible directly after the mkdir above. Report what is
+        // actually on disk so the next reader does not have to guess.
+        let where = '';
+        if (error.code === 'ENOENT') {
+          const parent = path.dirname(fullPath);
+          const root = path.dirname(this.servicePath);
+          let siblings = '<unreadable>';
+          try {
+            siblings = (await fs.readdir(root)).join(', ') || '<empty>';
+          } catch (e) { siblings = `<${e.code}>`; }
+          where =
+            ` [parent ${parent} exists=${await fs.access(parent).then(() => true).catch(() => false)};` +
+            ` servicePath exists=${await fs.access(this.servicePath).then(() => true).catch(() => false)};` +
+            ` ${root} contains: ${siblings}]`;
+        }
+        this.logger.warn(`Write attempt ${attempt}/${maxRetries} failed for ${relativePath}: ${error.message}${where}`);
         if (attempt < maxRetries) {
           // Wait before retry (exponential backoff)
           await new Promise(resolve => setTimeout(resolve, 50 * attempt));
