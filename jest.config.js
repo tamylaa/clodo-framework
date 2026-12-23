@@ -2,7 +2,34 @@ export default {
   preset: null,
   testEnvironment: 'node',
   testRunner: 'jest-circus/runner',
+  // Test files must not share a worker process.
+  //
+  // Seven suites call jest.unstable_mockModule on 'fs' or 'fs/promises'. Those
+  // registrations live in the worker's ESM mock registry and Jest 29 has no API
+  // to undo them -- there is unstable_mockModule and no unstable_unmockModule,
+  // and resetModules() clears the module registry, not the mock registry. With
+  // one worker, the first mocking suite to run poisons every file after it.
+  //
+  // On Linux five of the seven ran before the generator suites, so
+  // BaseGenerator got a mocked fs.mkdir (no-op, resolves), a mocked fs.access
+  // (resolves, so the directory "exists") and a mocked fs.writeFile that
+  // rejects with ENOENT. Generation reported success having written nothing and
+  // the failure surfaced layers away as a missing package.json. Printing the
+  // function identities on CI -- fs.writeFile=MOCK fs.mkdir=MOCK -- is what
+  // settled it. Nothing here is platform-specific: the only variable is the
+  // order jest enumerates files in, and deleting two unrelated test files was
+  // enough to flip a Windows run into the same state. The three suites carrying
+  // "flaky on cross-platform filesystem timing" notes were suffering from this.
+  //
+  // This was 1 because suites leaked process.env into each other. jest.setup.js
+  // snapshots and restores the environment after every test now [W2], and
+  // fixtures come from mkdtemp under a per-run root [E6], so neither reason
+  // survives. Kept low rather than unbounded because several e2e suites spawn
+  // the CLI.
   maxWorkers: 1,
+
+  // Run the suites that mock core modules last. See the sequencer for why.
+  testSequencer: '<rootDir>/test/helpers/mockLastSequencer.cjs',
   globals: {
     'ts-jest': {
       useESM: true,
