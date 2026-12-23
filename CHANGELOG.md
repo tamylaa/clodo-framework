@@ -8,6 +8,34 @@
 * **deployment:** wire real implementations and guard remaining stubs [B1,B2,B4,B8] ([0d10c9f](https://github.com/tamylaa/clodo-framework/commit/0d10c9fc6d3fe6743771a14df7fb467ebf1e8e7f))
 * make the Worker entry points bundle, and stop doing work on import [C15,F10] ([4d72314](https://github.com/tamylaa/clodo-framework/commit/4d72314c08f714decef15e9f7178b9ba5018625a))
 * **orchestration:** make the cross-domain path call interfaces that exist [B6] ([c6937c9](https://github.com/tamylaa/clodo-framework/commit/c6937c9a484243dbd38633305da1593a10ec6a00))
+* **release:** break the version-sync deadlock that blocked every publish ([c4a9f93](https://github.com/tamylaa/clodo-framework/commit/c4a9f93cc46d9fa41a43b2e6c3242af6be2446f5))
+* **release:** regenerate version.js to 4.7.0 to repair main's drift ([a06094f](https://github.com/tamylaa/clodo-framework/commit/a06094f9b7ea4b047079585b0e1b0ab2abc45d03))
+* **security:** allowlist SQL identifiers in the generic CRUD layer ([ee678af](https://github.com/tamylaa/clodo-framework/commit/ee678afabc1d2a09710f1d8551e6ba2c23eae5ad))
+* **services:** refuse unknown findAll options, and accept a writer where a binding is expected ([de61e8a](https://github.com/tamylaa/clodo-framework/commit/de61e8adb900584f06cc420b0c49f6de07803e4b))
+* sync FRAMEWORK_VERSION with package.json (4.6.3) ([f9f11df](https://github.com/tamylaa/clodo-framework/commit/f9f11dfc0468a654c28b78723684c2f35541c19e))
+* **test:** make the version assertions survive a minor release ([ee028cf](https://github.com/tamylaa/clodo-framework/commit/ee028cf58cd4c26e978cf67118c88b93fa7056f9))
+* **test:** restore the fs/promises functions the db-orchestrator test replaces ([c984404](https://github.com/tamylaa/clodo-framework/commit/c984404867c195e1734e4403cc1de50b1b74a2f4))
+* **types:** make defaulted options optional in the generated declarations [0.1.1] ([00ff707](https://github.com/tamylaa/clodo-framework/commit/00ff7074ae22dcb5e5faa23895cdef5f77f034fe))
+* **utilities:** repair three more defects in the bindings layer, and cover the rest of it ([ca2cddd](https://github.com/tamylaa/clodo-framework/commit/ca2cdddccb65c5a1fdec81929c6d7c630d79f6db))
+* **utilities:** repair two defects in the bindings layer, and cover it ([0bbe027](https://github.com/tamylaa/clodo-framework/commit/0bbe027c7ac2c77825cd3910ab1c02c92dc515c2))
+* **version:** derive the generated output's version from package.json [W1] ([0ad5fa2](https://github.com/tamylaa/clodo-framework/commit/0ad5fa2919d5746be43f17109936f78d642e0fb6))
+* **version:** fail closed when the minimum version cannot be parsed ([0236902](https://github.com/tamylaa/clodo-framework/commit/0236902f8d4e8e8015d357fceab524f0517f39fc))
+
+
+### Features
+
+* **reliability:** add ReliabilityPolicy and RetryPolicy; fix latency and timer leaks [D1,D2,D9,F1,F3,F4] ([c992d6c](https://github.com/tamylaa/clodo-framework/commit/c992d6c8700b8d2afcbd6335cd0252caf1a6a2d4))
+
+# [4.7.0](https://github.com/tamylaa/clodo-framework/compare/v4.6.3...v4.7.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **ci:** drop the undeclared node-fetch dependency, and verify generated writes by content ([6cf786e](https://github.com/tamylaa/clodo-framework/commit/6cf786e12f4b3445560d474c349eb5660203cf33)), closes [#12](https://github.com/tamylaa/clodo-framework/issues/12) [#12](https://github.com/tamylaa/clodo-framework/issues/12)
+* **d1:** supply the client GenericDataService needs, and stop registering ([8c59b55](https://github.com/tamylaa/clodo-framework/commit/8c59b55b06953d29f64afae09c5f4de5c2170374))
+* **deployment:** wire real implementations and guard remaining stubs [B1,B2,B4,B8] ([0d10c9f](https://github.com/tamylaa/clodo-framework/commit/0d10c9fc6d3fe6743771a14df7fb467ebf1e8e7f))
+* make the Worker entry points bundle, and stop doing work on import [C15,F10] ([4d72314](https://github.com/tamylaa/clodo-framework/commit/4d72314c08f714decef15e9f7178b9ba5018625a))
+* **orchestration:** make the cross-domain path call interfaces that exist [B6] ([c6937c9](https://github.com/tamylaa/clodo-framework/commit/c6937c9a484243dbd38633305da1593a10ec6a00))
 * **security:** allowlist SQL identifiers in the generic CRUD layer ([ee678af](https://github.com/tamylaa/clodo-framework/commit/ee678afabc1d2a09710f1d8551e6ba2c23eae5ad))
 * **services:** refuse unknown findAll options, and accept a writer where a binding is expected ([de61e8a](https://github.com/tamylaa/clodo-framework/commit/de61e8adb900584f06cc420b0c49f6de07803e4b))
 * sync FRAMEWORK_VERSION with package.json (4.6.3) ([f9f11df](https://github.com/tamylaa/clodo-framework/commit/f9f11dfc0468a654c28b78723684c2f35541c19e))
