@@ -14,6 +14,7 @@ import { writeFileSync, existsSync, mkdirSync, rmSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync } from 'child_process';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 const CLI_PATH = join(process.cwd(), 'cli', 'clodo-service.js');
 
@@ -21,8 +22,7 @@ describe('End-to-End: Secrets Command', () => {
   let testDir;
 
   beforeEach(() => {
-    testDir = join(tmpdir(), `secrets-e2e-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('secrets-e2e-test');
   });
 
   afterEach(() => {

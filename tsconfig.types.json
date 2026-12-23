@@ -1,0 +1,44 @@
+{
+  "//": [
+    "Generates .d.ts for the Worker-safe surface from the JSDoc already in src/.",
+    "Hand-written declarations drift -- types/runtime.d.ts needed its own test to",
+    "catch that -- so everything below the hand-written runtime.d.ts is generated.",
+    "Run via `npm run build:types`; the output is types/generated/, which",
+    "build-runtime-package.js copies into the published package."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "@cloudflare/workers-types"
+    ],
+    "outDir": "./types/generated",
+    "rootDir": "./src"
+  },
+  "include": [
+    "src/runtime.js",
+    "src/utilities/**/*.js",
+    "src/services/**/*.js",
+    "src/schema/**/*.js",
+    "src/middleware/**/*.js",
+    "src/validation/**/*.js",
+    "src/routing/**/*.js",
+    "src/handlers/**/*.js",
+    "src/errors/**/*.js",
+    "src/reliability/**/*.js",
+    "src/modules/**/*.js",
+    "src/monitoring/**/*.js",
+    "src/version/**/*.js",
+    "src/worker/**/*.js"
+  ]
+}

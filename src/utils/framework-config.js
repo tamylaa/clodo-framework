@@ -433,9 +433,11 @@ export class FrameworkConfig {
       throw new Error('Environment variable validation failed');
     }
 
-    if (warnings.length === 0 && errors.length === 0) {
-      console.log('✅ Environment variables validated successfully');
-    }
+    // Deliberately silent on success. This used to print
+    // "✅ Environment variables validated successfully" — twice — merely from
+    // importing the package, because the singleton below ran the constructor at
+    // module scope. A library writing to stdout on import corrupts the output of
+    // any consumer that emits JSON or uses stdout as a data channel.
 
     return { errors, warnings };
   }
@@ -595,12 +597,64 @@ export class FrameworkConfig {
   }
 }
 
-// Export singleton instance for easy access
-export const frameworkConfig = new FrameworkConfig();
+/**
+ * Lazily-constructed singleton.
+ *
+ * This was `new FrameworkConfig()` at module scope, so simply importing the
+ * package ran the constructor: searching the filesystem for a config file,
+ * reading and parsing it, validating the environment, writing to stdout, and —
+ * on a validation error — **throwing before the importer's first statement**.
+ * Importing the package cost 1,393 ms, which on its own exceeds what the
+ * Cloudflare Workers startup budget allows at module scope.
+ *
+ * The Proxy keeps the published API byte-for-byte (`frameworkConfig.get(...)`,
+ * property reads, assignment, `in`, enumeration) while deferring every bit of
+ * that work to the first actual access. Nothing observable changed for callers
+ * who use it; importers who never touch it now pay nothing.
+ */
+let _frameworkConfigInstance = null;
+
+/** @returns {FrameworkConfig} the process-wide instance, built on first use */
+function resolveFrameworkConfig() {
+  if (_frameworkConfigInstance === null) {
+    _frameworkConfigInstance = new FrameworkConfig();
+  }
+  return _frameworkConfigInstance;
+}
+
+export const frameworkConfig = new Proxy(Object.create(null), {
+  get(_target, prop, receiver) {
+    const instance = resolveFrameworkConfig();
+    const value = Reflect.get(instance, prop, receiver);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  },
+  set(_target, prop, value) {
+    return Reflect.set(resolveFrameworkConfig(), prop, value);
+  },
+  has(_target, prop) {
+    return Reflect.has(resolveFrameworkConfig(), prop);
+  },
+  deleteProperty(_target, prop) {
+    return Reflect.deleteProperty(resolveFrameworkConfig(), prop);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(resolveFrameworkConfig());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const descriptor = Object.getOwnPropertyDescriptor(resolveFrameworkConfig(), prop);
+    // A Proxy must report a non-configurable property as such only if the target
+    // has it; the target here is an empty object, so mark everything configurable.
+    if (descriptor) descriptor.configurable = true;
+    return descriptor;
+  },
+  getPrototypeOf() {
+    return FrameworkConfig.prototype;
+  }
+});
 
 // Export utility functions
 export const getFrameworkConfig = (configPath = null) => {
-  return configPath ? new FrameworkConfig(configPath) : frameworkConfig;
+  return configPath ? new FrameworkConfig(configPath) : resolveFrameworkConfig();
 };
 
 export default FrameworkConfig;

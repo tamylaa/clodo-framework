@@ -12,6 +12,7 @@ import { writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync } from 'child_process';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 const CLI_PATH = join(process.cwd(), 'cli', 'clodo-service.js');
 
@@ -19,8 +20,7 @@ describe('End-to-End: Config Schema Command', () => {
   let testDir;
 
   beforeEach(() => {
-    testDir = join(tmpdir(), `config-schema-e2e-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('config-schema-e2e');
   });
 
   afterEach(() => {

@@ -10,6 +10,7 @@ import path from 'path';
 
 // Import the MultiDomainOrchestrator class
 import { MultiDomainOrchestrator } from '../src/orchestration/multi-domain-orchestrator.js';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('MultiDomainOrchestrator Unit Tests', () => {
   beforeAll(async () => {
@@ -98,8 +99,8 @@ describe('MultiDomainOrchestrator Unit Tests', () => {
     // Reset all mocks
     jest.clearAllMocks();
 
-    // Create unique test directory using os.tmpdir() (following established pattern)
-    testServicePath = path.join(os.tmpdir(), `multi-domain-test-${Date.now()}-${Math.random().toString(36).substring(7)}`);
+    // Unique fixture directory inside the per-run root (see test/helpers/fixtures.js) [E6]
+    testServicePath = createFixtureDir('multi-domain-test');
     mockOptions.servicePath = testServicePath;
 
     // Create orchestrator instance

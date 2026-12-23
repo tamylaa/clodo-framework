@@ -64,8 +64,19 @@ export class AnalyticsWriter {
  * High-level event tracker
  */
 export class EventTracker {
+  /**
+   * @param {AnalyticsEngineDataset|AnalyticsWriter} dataset - the binding, or a
+   *   writer already wrapping it
+   * @param {Object} [options]
+   * @param {string} [options.defaultIndex] - index used when none is given
+   * @param {boolean} [options.includeTimestamp=true] - emit Date.now() as a double
+   */
   constructor(dataset, options = {}) {
-    this.writer = new AnalyticsWriter(dataset);
+    // Accept a writer as well as the raw binding. Wrapping a writer in another
+    // writer constructed fine and then threw "this.dataset.writeDataPoint is
+    // not a function" at the first write -- which for EventTracker.error()
+    // means throwing from inside a catch block.
+    this.writer = dataset instanceof AnalyticsWriter ? dataset : new AnalyticsWriter(dataset);
     this.defaultIndex = options.defaultIndex || '';
     this.includeTimestamp = options.includeTimestamp !== false;
   }
@@ -107,15 +118,35 @@ export class EventTracker {
   }
 
   /**
-   * Track an error
+   * Track an error.
+   *
+   * Tolerates being handed an Error instead of (type, message), which is the
+   * natural mistake at a call site -- `tracker.error(err)` -- and used to throw
+   * `Cannot read properties of undefined (reading 'slice')`. This runs inside
+   * catch blocks, where throwing replaces the error being reported with a
+   * confusing one from the reporter, so it degrades instead.
+   *
+   * @param {string|Error} errorType - error class or name, or an Error
+   * @param {string} [message] - error message; taken from the Error if omitted
+   * @param {Object} [properties] - userId, stack, path
    */
   error(errorType, message, properties = {}) {
+    if (errorType instanceof Error) {
+      // The second argument may be the properties bag -- error(err, { userId })
+      // -- or a message that overrides the Error's own. Spreading it blind put
+      // a string's character indices into the bag.
+      const bag = message !== null && typeof message === 'object' ? message : properties;
+      properties = { stack: errorType.stack, ...bag };
+      message = typeof message === 'string' ? message : errorType.message;
+      errorType = errorType.name || 'Error';
+    }
+    const text = typeof message === 'string' ? message : String(message ?? '');
     this.writer.write({
       indexes: [properties.userId || this.defaultIndex],
       blobs: [
         'error',
-        errorType,
-        message.slice(0, 1024),
+        String(errorType ?? 'Error'),
+        text.slice(0, 1024),
         properties.stack?.slice(0, 1024) || '',
         properties.path || ''
       ],
@@ -169,8 +200,18 @@ export class EventTracker {
  * Metrics collector for performance monitoring
  */
 export class MetricsCollector {
+  /**
+   * @param {AnalyticsEngineDataset|AnalyticsWriter} dataset - the binding, or a
+   *   writer already wrapping it
+   * @param {Object} [options]
+   * @param {string} [options.serviceName='worker'] - name recorded on each metric
+   */
   constructor(dataset, options = {}) {
-    this.writer = new AnalyticsWriter(dataset);
+    // Accept a writer as well as the raw binding. Wrapping a writer in another
+    // writer constructed fine and then threw "this.dataset.writeDataPoint is
+    // not a function" at the first write -- which for EventTracker.error()
+    // means throwing from inside a catch block.
+    this.writer = dataset instanceof AnalyticsWriter ? dataset : new AnalyticsWriter(dataset);
     this.serviceName = options.serviceName || 'worker';
     this.buffer = [];
     this.flushInterval = options.flushInterval || 1000;

@@ -14,6 +14,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync, spawn } from 'child_process';
 import fs from 'fs/promises';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('Real End-to-End: Update Command Complete Workflow', () => {
   let testDir;
@@ -22,8 +23,7 @@ describe('Real End-to-End: Update Command Complete Workflow', () => {
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `real-update-e2e-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('real-update-e2e-test');
 
     // Create mock configuration for initial service creation
     createConfig = {

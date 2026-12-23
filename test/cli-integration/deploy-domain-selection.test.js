@@ -22,6 +22,7 @@ import { DomainRouter } from '../../lib/shared/routing/domain-router.js';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from '../helpers/fixtures.js';
 
 describe('Deploy Command - Domain Selection Integration', () => {
   let testDir;
@@ -30,8 +31,7 @@ describe('Deploy Command - Domain Selection Integration', () => {
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `deploy-domain-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('deploy-domain-test');
 
     // Initialize DomainRouter for tests
     domainRouter = new DomainRouter({

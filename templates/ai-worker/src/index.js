@@ -18,7 +18,7 @@ import {
   createRateLimitGuard,
   composeMiddleware,
   createEnvironmentGuard
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 
 import {
   AIClient,

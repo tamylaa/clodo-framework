@@ -14,14 +14,14 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync, spawn } from 'child_process';
 import fs from 'fs/promises';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('Real End-to-End: Init-Config Command Complete Workflow', () => {
   let testDir;
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `real-init-config-e2e-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('real-init-config-e2e-test');
   });
 
   afterEach(() => {

@@ -1,10 +1,32 @@
 import { schemaManager } from '../schema/SchemaManager.js';
 
+/** Option keys findAll() understands; anything else is an error, not a no-op. */
+const FIND_ALL_OPTIONS = ['limit', 'offset', 'orderBy', 'where'];
+
 /**
  * Generic Data Service
  * Provides CRUD operations for any configured data model
  */
 export class GenericDataService {
+  /**
+   * Comparison operators accepted in filter criteria, mapped to SQL.
+   *
+   * A fixed table, so the operator token is never taken from input. Matches the
+   * suffixes GenericRouteHandler parses from the query string (`_gt`, `_lt`,
+   * `_like`, …); extend both together.
+   *
+   * @type {Readonly<Record<string, string>>}
+   */
+  static QUERY_OPERATORS = Object.freeze({
+    $eq: '=',
+    $ne: '!=',
+    $gt: '>',
+    $gte: '>=',
+    $lt: '<',
+    $lte: '<=',
+    $like: 'LIKE'
+  });
+
   /**
    * Create a new GenericDataService instance
    * @param {Object} d1Client - D1 database client
@@ -33,6 +55,135 @@ export class GenericDataService {
       enablePagination: options.enablePagination !== false, // Enable pagination by default
       ...options.securityConfig
     };
+  }
+
+  /**
+   * Validate a column name against the registered schema.
+   *
+   * Values in this service were always bound as parameters, but **identifiers
+   * were interpolated into the SQL string**: `WHERE ${key} = ?`,
+   * `ORDER BY ${field} ${direction}`, `SELECT ${fields}`. Keys arrive from
+   * GenericRouteHandler._parseQueryCriteria(), which turns *arbitrary URL query
+   * parameter names* into criteria keys, and EnhancedRouter mounts that handler
+   * for every registered model — so the column position of the query was
+   * attacker-controlled over HTTP.
+   *
+   * The schema was already available at every one of those call sites and was
+   * never consulted. An allowlist is the fix: a column either is declared on the
+   * model or the query is rejected. Quoting would not be enough, because the
+   * point is to reject unknown columns, not to escape them.
+   *
+   * @param {string} name - Candidate column name
+   * @param {string} context - Where it came from, for the error message
+   * @returns {string} The validated column name
+   * @throws {Error} If the column is not declared on this model
+   * @private
+   */
+  _assertColumn(name, context = 'filter') {
+    if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(this.schema.columns, name)) {
+      const known = Object.keys(this.schema.columns).join(', ');
+      throw new Error(
+        `Unknown column '${name}' in ${context} for model '${this.modelName}'. ` +
+        `Allowed columns: ${known}`
+      );
+    }
+    return name;
+  }
+
+  /**
+   * Validate a sort direction. Only two values are legal; anything else used to
+   * be interpolated straight into the statement after `.toUpperCase()`, which is
+   * not sanitisation.
+   *
+   * @param {string} direction
+   * @returns {'ASC'|'DESC'}
+   * @throws {Error} If the direction is not asc/desc
+   * @private
+   */
+  _assertDirection(direction) {
+    const normalised = String(direction).toUpperCase();
+    if (normalised !== 'ASC' && normalised !== 'DESC') {
+      throw new Error(
+        `Invalid sort direction '${direction}' for model '${this.modelName}'. Use 'asc' or 'desc'.`
+      );
+    }
+    return normalised;
+  }
+
+  /**
+   * Build a parameterised WHERE clause with validated column names.
+   *
+   * Also implements the comparison operators that GenericRouteHandler emits for
+   * `?field_gt=`, `?field_lt=` and `?field_like=`. Those were previously
+   * fiction: the handler produced `{ $gt: value }` objects and **nothing in the
+   * package consumed them** — `$gt` appeared exactly once in src/, on the line
+   * that created it — so `?age_gt=30` became `WHERE age = ?` bound to an
+   * object. The operator is mapped from a fixed table, never interpolated from
+   * input, and the operand stays parameterised.
+   *
+   * @param {Object} criteria - Column/value pairs; a value may be an operator
+   *   object such as `{ $gt: 30 }`
+   * @param {string} context - Where the criteria came from, for errors
+   * @returns {{clause: string, params: Array}} Empty clause when no criteria
+   * @private
+   */
+  _buildWhereClause(criteria = {}, context = 'filter') {
+    const entries = Object.entries(criteria || {});
+    if (entries.length === 0) return { clause: '', params: [] };
+
+    const conditions = [];
+    const params = [];
+
+    for (const [key, value] of entries) {
+      this._assertColumn(key, context);
+
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        const operators = Object.keys(value);
+        if (operators.length !== 1) {
+          throw new Error(
+            `Filter on column '${key}' of model '${this.modelName}' must hold exactly one ` +
+            `operator; received ${operators.length} (${operators.join(', ')}).`
+          );
+        }
+
+        const [operator] = operators;
+        const sqlOperator = GenericDataService.QUERY_OPERATORS[operator];
+        if (!sqlOperator) {
+          throw new Error(
+            `Unsupported query operator '${operator}' on column '${key}' of model ` +
+            `'${this.modelName}'. Supported: ${Object.keys(GenericDataService.QUERY_OPERATORS).join(', ')}`
+          );
+        }
+
+        conditions.push(`${key} ${sqlOperator} ?`);
+        params.push(value[operator]);
+        continue;
+      }
+
+      conditions.push(`${key} = ?`);
+      params.push(value);
+    }
+
+    return { clause: ` WHERE ${conditions.join(' AND ')}`, params };
+  }
+
+  /**
+   * Build a validated ORDER BY clause.
+   *
+   * @param {Object} orderBy - { column: 'asc' | 'desc' }
+   * @returns {string} Clause including the leading space, or '' when unsorted
+   * @private
+   */
+  _buildOrderByClause(orderBy) {
+    const entries = Object.entries(orderBy || {});
+    if (entries.length === 0) return '';
+
+    const clauses = entries.map(([field, direction]) => {
+      this._assertColumn(field, 'orderBy');
+      return `${field} ${this._assertDirection(direction)}`;
+    });
+
+    return ` ORDER BY ${clauses.join(', ')}`;
   }
 
   /**
@@ -232,6 +383,32 @@ export class GenericDataService {
   }
 
   /**
+   * Reject option keys findAll does not understand.
+   *
+   * An unrecognised key was dropped silently, so findAll({ filters: { userId } })
+   * -- a plausible guess, since find(), count() and paginate() all take their
+   * criteria positionally while this one takes { where } -- ran with no WHERE
+   * clause and returned every row in the table. In a multi-tenant service that
+   * is other tenants' data. This class already refuses an undeclared *column*
+   * rather than quoting it; an undeclared *option* gets the same treatment.
+   *
+   * @param {Object} options - the bag passed to findAll
+   * @throws {Error} on any key outside FIND_ALL_OPTIONS
+   */
+  _assertKnownOptions(options) {
+    const unknown = Object.keys(options).filter((key) => !FIND_ALL_OPTIONS.includes(key));
+    if (unknown.length === 0) return;
+
+    const hint = unknown.some((key) => /^(filters?|criteria)$/.test(key))
+      ? ' Filter criteria go in `where`.'
+      : '';
+    throw new Error(
+      `findAll: unknown option(s) ${unknown.map((k) => `'${k}'`).join(', ')}. ` +
+      `Known options: ${FIND_ALL_OPTIONS.join(', ')}.${hint}`
+    );
+  }
+
+  /**
    * Find all records with pagination and security limits
    * @param {Object} options - Query options
    * @param {number} options.limit - Maximum records to return (default: configured default, max: configured max)
@@ -241,6 +418,8 @@ export class GenericDataService {
    * @returns {Promise<Object>} Paginated result with data, total, limit, offset
    */
   async findAll(options = {}) {
+    this._assertKnownOptions(options);
+
     // Apply security limits
     const requestedLimit = options.limit !== undefined ? options.limit : this.securityConfig.defaultQueryLimit;
 
@@ -271,48 +450,21 @@ export class GenericDataService {
       return cached;
     }
 
-    // Build query with pagination
-    let sql = `SELECT * FROM ${this.schema.tableName}`;
-    let params = [];
+    // Build query with pagination. Column names and sort directions are
+    // allowlisted against the schema; values stay parameterised.
+    const where = this._buildWhereClause(options.where, 'findAll filter');
+    const orderBy = this._buildOrderByClause(options.orderBy);
 
-    // Add WHERE clause if provided
-    if (options.where && Object.keys(options.where).length > 0) {
-      const conditions = [];
-      Object.entries(options.where).forEach(([key, value]) => {
-        conditions.push(`${key} = ?`);
-        params.push(value);
-      });
-      sql += ` WHERE ${conditions.join(' AND ')}`;
-    }
-
-    // Add ORDER BY if provided
-    if (options.orderBy && Object.keys(options.orderBy).length > 0) {
-      const orderClauses = [];
-      Object.entries(options.orderBy).forEach(([field, direction]) => {
-        orderClauses.push(`${field} ${direction.toUpperCase()}`);
-      });
-      sql += ` ORDER BY ${orderClauses.join(', ')}`;
-    }
-
-    // Add LIMIT and OFFSET
-    sql += ` LIMIT ? OFFSET ?`;
-    params.push(limit, offset);
+    const sql =
+      `SELECT * FROM ${this.schema.tableName}${where.clause}${orderBy} LIMIT ? OFFSET ?`;
+    const params = [...where.params, limit, offset];
 
     // Execute the query
     const data = await this.d1Client.all(sql, params);
 
     // Get total count for pagination (without LIMIT/OFFSET)
-    let countSql = `SELECT COUNT(*) as total FROM ${this.schema.tableName}`;
-    let countParams = [];
-    
-    if (options.where && Object.keys(options.where).length > 0) {
-      const conditions = [];
-      Object.entries(options.where).forEach(([key, value]) => {
-        conditions.push(`${key} = ?`);
-        countParams.push(value);
-      });
-      countSql += ` WHERE ${conditions.join(' AND ')}`;
-    }
+    const countSql = `SELECT COUNT(*) as total FROM ${this.schema.tableName}${where.clause}`;
+    const countParams = [...where.params];
 
     const countResult = await this.d1Client.first(countSql, countParams);
     const total = countResult ? countResult.total : 0;
@@ -388,19 +540,10 @@ export class GenericDataService {
    * @returns {Promise<number>} Record count
    */
   async count(criteria = {}) {
-    let sql = `SELECT COUNT(*) as count FROM ${this.schema.tableName}`;
-    let params = [];
+    const where = this._buildWhereClause(criteria, 'count filter');
+    const sql = `SELECT COUNT(*) as count FROM ${this.schema.tableName}${where.clause}`;
 
-    if (Object.keys(criteria).length > 0) {
-      const conditions = [];
-      Object.entries(criteria).forEach(([key, value]) => {
-        conditions.push(`${key} = ?`);
-        params.push(value);
-      });
-      sql += ` WHERE ${conditions.join(' AND ')}`;
-    }
-
-    const result = await this.d1Client.first(sql, params);
+    const result = await this.d1Client.first(sql, where.params);
     return result?.count || 0;
   }
 
@@ -427,21 +570,10 @@ export class GenericDataService {
     // Get total count
     const total = await this.count(criteria);
 
-    // Get paginated results
-    let sql = `SELECT * FROM ${this.schema.tableName}`;
-    let params = [];
-
-    if (Object.keys(criteria).length > 0) {
-      const conditions = [];
-      Object.entries(criteria).forEach(([key, value]) => {
-        conditions.push(`${key} = ?`);
-        params.push(value);
-      });
-      sql += ` WHERE ${conditions.join(' AND ')}`;
-    }
-
-    sql += ` LIMIT ? OFFSET ?`;
-    params.push(limit, offset);
+    // Get paginated results. Column names are allowlisted against the schema.
+    const where = this._buildWhereClause(criteria, 'paginate filter');
+    const sql = `SELECT * FROM ${this.schema.tableName}${where.clause} LIMIT ? OFFSET ?`;
+    const params = [...where.params, limit, offset];
 
     const records = await this.d1Client.all(sql, params);
 

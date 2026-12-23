@@ -8,6 +8,7 @@
 import { ServiceOrchestrator } from './service-management/ServiceOrchestrator.js';
 import { MultiDomainOrchestrator } from './orchestration/multi-domain-orchestrator.js';
 import { initializeService } from './worker/integration.js';
+import { FRAMEWORK_VERSION, FRAMEWORK_NAME } from './version/version.js';
 
 /**
  * Simple API for Clodo Framework
@@ -105,8 +106,8 @@ export class Clodo {
    */
   static getInfo() {
     return {
-      name: '@tamyla/clodo-framework',
-      version: '4.4.1',
+      name: FRAMEWORK_NAME,
+      version: FRAMEWORK_VERSION,
       description: 'Batteries-included framework for Cloudflare Workers — routing, middleware, AI, KV, R2, Vectorize, Queues & more',
       features: [
         'Enhanced Router (Express/Hono-style)',

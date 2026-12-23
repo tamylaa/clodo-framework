@@ -13,6 +13,7 @@ import { createService } from '../../../src/programmatic/createService.js';
 import { getFrameworkCapabilities, getFrameworkVersion } from '../../../src/api/frameworkCapabilities.js';
 import { getAcceptedParameters } from '../../../src/validation/payloadValidation.js';
 import { validateServicePayload } from '../../../src/validation/payloadValidation.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 import {
   IntegrationError,
   PayloadValidationError,
@@ -24,8 +25,7 @@ describe('Programmatic API Integration', () => {
   let tmpDir;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `prog-integration-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    await fs.mkdir(tmpDir, { recursive: true });
+    tmpDir = createFixtureDir('prog-integration');
   });
 
   afterEach(async () => {

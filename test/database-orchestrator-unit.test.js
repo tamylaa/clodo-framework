@@ -13,6 +13,7 @@ import util from 'util';
 import * as cloudOps from '../src/utils/cloudflare/index.js';
 
 import { DatabaseOrchestrator } from '../src/database/database-orchestrator.js';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('DatabaseOrchestrator Unit Tests', () => {
   let dbOrchestrator;
@@ -31,8 +32,8 @@ describe('DatabaseOrchestrator Unit Tests', () => {
     // Reset all mocks
     jest.clearAllMocks();
 
-    // Create unique test directory using os.tmpdir() (following established pattern)
-    testProjectRoot = path.join(os.tmpdir(), `db-orchestrator-test-${Date.now()}-${Math.random().toString(36).substring(7)}`);
+    // Unique fixture directory inside the per-run root (see test/helpers/fixtures.js) [E6]
+    testProjectRoot = createFixtureDir('db-orchestrator-test');
     mockOptions.projectRoot = testProjectRoot;
 
     // Mock fs operations

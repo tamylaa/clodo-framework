@@ -264,15 +264,20 @@ export function createLogger(options = {}) {
         log('debug', `${prefix}  Headers:`, headers);
       }
 
-      // Store start time for latency calculation
+      // Store start time for latency calculation. Read back from the *request* in
+      // postprocess — the composer passes it as the second argument. Reading it from
+      // the response (as this previously did) always collapsed latency to ~0, because
+      // nothing decorates the response with a start time. [F1]
       request._startTime = Date.now();
       return null; // pass through
     },
 
-    postprocess(response) {
+    postprocess(response, request) {
       if (includeLatency && response) {
-        const latency = Date.now() - (response._startTime || Date.now());
-        log('info', `${prefix}← ${response.status} (${latency}ms)`);
+        const startTime = request?._startTime;
+        const latency = typeof startTime === 'number' ? Date.now() - startTime : null;
+        const latencyLabel = latency === null ? 'unknown' : `${latency}ms`;
+        log('info', `${prefix}← ${response.status} (${latencyLabel})`);
       }
       return response;
     }
@@ -440,10 +445,14 @@ export function composeMiddleware(...middlewares) {
         response = await handler(request);
       }
 
-      // Post-handler phase (in reverse order)
+      // Post-handler phase (in reverse order).
+      // Pass the original request as the second argument so postprocess can read
+      // per-request state (e.g. the logger's start time). MiddlewareComposer already
+      // does this; this composer previously did not, so latency and rate-limit headers
+      // silently degraded depending on which composer was used. [F1]
       for (const m of chain.slice().reverse()) {
         if (typeof m.postprocess === 'function') {
-          const updated = await m.postprocess(response);
+          const updated = await m.postprocess(response, request);
           if (updated instanceof Response) response = updated;
         }
       }

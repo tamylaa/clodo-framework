@@ -14,6 +14,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { execSync } from 'child_process';
 import fs from 'fs/promises';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe.skip('Real End-to-End: Deploy Command Complete Workflow', () => {
   let testDir;
@@ -21,8 +22,7 @@ describe.skip('Real End-to-End: Deploy Command Complete Workflow', () => {
 
   beforeEach(() => {
     // Create temporary test directory
-    testDir = join(tmpdir(), `real-deploy-e2e-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('real-deploy-e2e-test');
 
     // Create test configuration
     deployConfig = {

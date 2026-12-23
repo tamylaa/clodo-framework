@@ -5,6 +5,7 @@ import os from 'os';
 import { ServiceMiddlewareGenerator } from '../../../src/service-management/generators/code/ServiceMiddlewareGenerator.js';
 import { WorkerIndexGenerator } from '../../../src/service-management/generators/code/WorkerIndexGenerator.js';
 import { pathToFileURL } from 'url';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 async function writeDomains(servicePath, serviceName) {
   const dir = path.join(servicePath, 'src', 'config');
@@ -27,7 +28,7 @@ describe('Worker integration (middleware)', () => {
   let wig;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `worker-mw-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('worker-mw');
     smg = new ServiceMiddlewareGenerator();
     wig = new WorkerIndexGenerator();
   });
@@ -90,7 +91,14 @@ describe('Worker integration (middleware)', () => {
 
     // Verify the file content uses framework imports (not legacy MiddlewareRegistry/Composer)
     const fileContent = await fs.readFile(expectedPath, 'utf-8');
-    expect(fileContent).toContain("from '@tamyla/clodo-framework'");
+
+    // The generated worker must import from the Worker-safe subpath. The root
+    // entry pulls in child_process, fs and readline, so a service that imports
+    // it cannot be bundled for Cloudflare Workers at all -- which is what every
+    // generated service used to do. npm run check:worker-safe guards the
+    // framework side of this; these two assertions guard the generated side.
+    expect(fileContent).toContain("from '@tamyla/clodo-framework/runtime'");
+    expect(fileContent).not.toMatch(/from '@tamyla\/clodo-framework';/);
     expect(fileContent).toContain('createEnhancedRouter');
     expect(fileContent).toContain('composeMiddleware');
     expect(fileContent).toContain('export default');

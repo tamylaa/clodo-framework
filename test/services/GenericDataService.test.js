@@ -324,7 +324,7 @@ describe('GenericDataService', () => {
 
     test('should handle WHERE clauses', async () => {
       const options = {
-        where: { status: 'active', age: 25 },
+        where: { name: 'active', age: 25 },
         limit: 10
       };
 
@@ -334,7 +334,7 @@ describe('GenericDataService', () => {
       await service.findAll(options);
 
       expect(mockD1Client.all).toHaveBeenCalledWith(
-        expect.stringContaining('WHERE status = ? AND age = ?'),
+        expect.stringContaining('WHERE name = ? AND age = ?'),
         expect.arrayContaining(['active', 25, 10, 0])
       );
     });
@@ -430,14 +430,14 @@ describe('GenericDataService', () => {
     });
 
     test('should count records with criteria', async () => {
-      const criteria = { status: 'active' };
+      const criteria = { name: 'active' };
       mockD1Client.first.mockResolvedValue({ count: 15 });
 
       const result = await service.count(criteria);
 
       expect(result).toBe(15);
       expect(mockD1Client.first).toHaveBeenCalledWith(
-        'SELECT COUNT(*) as count FROM test_users WHERE status = ?',
+        'SELECT COUNT(*) as count FROM test_users WHERE name = ?',
         ['active']
       );
     });
@@ -464,7 +464,7 @@ describe('GenericDataService', () => {
 
   describe('paginate', () => {
     test('should return paginated results', async () => {
-      const criteria = { status: 'active' };
+      const criteria = { name: 'active' };
       const pagination = { page: 2, limit: 10 };
 
       const mockRecords = [
@@ -484,6 +484,106 @@ describe('GenericDataService', () => {
       expect(result.pagination.totalPages).toBe(3);
       expect(result.pagination.hasNext).toBe(true);
       expect(result.pagination.hasPrev).toBe(true);
+    });
+  });
+
+  describe('identifier validation (SQL injection regression)', () => {
+    // Values were always bound as parameters, but identifiers were interpolated:
+    //   WHERE ${key} = ?        ORDER BY ${field} ${direction}      SELECT ${fields}
+    // GenericRouteHandler turns arbitrary URL query-parameter names into
+    // criteria keys and EnhancedRouter mounts it for every registered model, so
+    // the column position was reachable from untrusted HTTP input. The schema
+    // was available at each call site and never consulted.
+    //
+    // These tests assert rejection. The previous suite asserted the opposite:
+    // it expected "WHERE status = ? AND age = ?" for a column the test schema
+    // never declared, which is why the hole survived.
+
+    const INJECTIONS = [
+      "name = 'x' OR 1=1 --",
+      'name); DROP TABLE test_users; --',
+      'name UNION SELECT password FROM users',
+      '(SELECT 1)'
+    ];
+
+    test.each(INJECTIONS)('findAll rejects injected column: %s', async (payload) => {
+      await expect(service.findAll({ where: { [payload]: 'x' } })).rejects.toThrow(/Unknown column/);
+      expect(mockD1Client.all).not.toHaveBeenCalled();
+    });
+
+    test.each(INJECTIONS)('count rejects injected column: %s', async (payload) => {
+      await expect(service.count({ [payload]: 'x' })).rejects.toThrow(/Unknown column/);
+      expect(mockD1Client.first).not.toHaveBeenCalled();
+    });
+
+    test.each(INJECTIONS)('paginate rejects injected column: %s', async (payload) => {
+      await expect(service.paginate({ [payload]: 'x' })).rejects.toThrow(/Unknown column/);
+      expect(mockD1Client.all).not.toHaveBeenCalled();
+    });
+
+    test('findAll rejects an undeclared but harmless-looking column', async () => {
+      await expect(service.findAll({ where: { status: 'active' } }))
+        .rejects.toThrow(/Unknown column 'status'/);
+    });
+
+    test('orderBy rejects an injected field', async () => {
+      await expect(service.findAll({ orderBy: { '(SELECT 1)': 'asc' } }))
+        .rejects.toThrow(/Unknown column/);
+      expect(mockD1Client.all).not.toHaveBeenCalled();
+    });
+
+    test('orderBy rejects an injected direction', async () => {
+      // .toUpperCase() was the only treatment this ever received.
+      await expect(service.findAll({ orderBy: { name: 'asc, (SELECT 1)' } }))
+        .rejects.toThrow(/Invalid sort direction/);
+      expect(mockD1Client.all).not.toHaveBeenCalled();
+    });
+
+    test('a declared column and a legal direction still work', async () => {
+      mockD1Client.all.mockResolvedValue([]);
+      mockD1Client.first.mockResolvedValue({ total: 0 });
+
+      await service.findAll({ where: { email: 'a@b.c' }, orderBy: { created_at: 'desc' }, limit: 5 });
+
+      expect(mockD1Client.all).toHaveBeenCalledWith(
+        expect.stringContaining('WHERE email = ? ORDER BY created_at DESC'),
+        expect.arrayContaining(['a@b.c', 5, 0])
+      );
+    });
+  });
+
+  describe('query operators', () => {
+    // These were emitted by GenericRouteHandler and consumed by nothing: `$gt`
+    // appeared exactly once in src/, on the line that created it. `?age_gt=30`
+    // became `WHERE age = ?` bound to the object `{ $gt: '30' }`.
+
+    test.each([
+      ['$gt', '>'],
+      ['$gte', '>='],
+      ['$lt', '<'],
+      ['$lte', '<='],
+      ['$ne', '!='],
+      ['$like', 'LIKE']
+    ])('%s maps to %s with the operand bound', async (operator, sqlOperator) => {
+      mockD1Client.all.mockResolvedValue([]);
+      mockD1Client.first.mockResolvedValue({ total: 0 });
+
+      await service.findAll({ where: { age: { [operator]: 30 } }, limit: 5 });
+
+      expect(mockD1Client.all).toHaveBeenCalledWith(
+        expect.stringContaining(`WHERE age ${sqlOperator} ?`),
+        expect.arrayContaining([30, 5, 0])
+      );
+    });
+
+    test('an unsupported operator is rejected rather than ignored', async () => {
+      await expect(service.findAll({ where: { age: { $regex: '.*' } } }))
+        .rejects.toThrow(/Unsupported query operator/);
+    });
+
+    test('the operator still requires a declared column', async () => {
+      await expect(service.findAll({ where: { nope: { $gt: 1 } } }))
+        .rejects.toThrow(/Unknown column/);
     });
   });
 

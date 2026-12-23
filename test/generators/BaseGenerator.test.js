@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { BaseGenerator } from '../../src/service-management/generators/BaseGenerator.js';
+import { createFixtureDir } from '../helpers/fixtures.js';
 
 // Concrete implementation for testing
 class TestGenerator extends BaseGenerator {
@@ -23,7 +24,7 @@ describe('BaseGenerator', () => {
   beforeEach(async () => {
     // Create temp directories for testing using system temp directory
     const uniqueId = `${Date.now()}-${process.pid}-${Math.random().toString(36).substr(2, 9)}`;
-    tempDir = path.join(os.tmpdir(), `clodo-base-gen-test-${uniqueId}`);
+    tempDir = createFixtureDir('clodo-base-gen-test');
     templatesDir = path.join(tempDir, 'templates');
     await fs.mkdir(templatesDir, { recursive: true });
 

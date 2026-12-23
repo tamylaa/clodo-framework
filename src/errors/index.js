@@ -3,3 +3,4 @@
  */
 
 export * from './integrationErrors.js';
+export * from './stubGuard.js';

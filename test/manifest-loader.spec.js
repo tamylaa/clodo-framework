@@ -8,13 +8,13 @@ import { ManifestLoader } from '../lib/shared/config/manifest-loader.js';
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('ManifestLoader', () => {
   let testDir;
 
   beforeEach(() => {
-    testDir = join(tmpdir(), `manifest-test-${Date.now()}`);
-    mkdirSync(testDir, { recursive: true });
+    testDir = createFixtureDir('manifest-test');
   });
 
   afterEach(() => {

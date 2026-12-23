@@ -8,10 +8,13 @@
 import { spawn } from 'child_process';
 import path from 'path';
 import fs from 'fs';
+import { createFixtureDir } from './helpers/fixtures.js';
 
 describe('ServiceOrchestrator Integration', () => {
   const cliPath = path.join(process.cwd(), 'cli', 'clodo-service.js');
-  const testOutputDir = path.join(process.cwd(), 'test-output');
+  // [E6] Was process.cwd()/test-output — wrote generated services straight into
+  // the repo root on every run. Now a per-run temp fixture, swept by globalTeardown.
+  const testOutputDir = createFixtureDir('service-orchestrator');
 
   beforeAll(() => {
     // Ensure test output directory exists

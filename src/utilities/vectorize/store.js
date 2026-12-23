@@ -66,11 +66,11 @@ export class VectorStore {
   /**
    * Query for similar vectors
    * @param {number[]} vector - Query vector
-   * @param {Object} options - Query options
-   * @param {number} options.topK - Number of results (default: 10)
-   * @param {Object} options.filter - Metadata filter
-   * @param {boolean} options.returnValues - Include vector values in response
-   * @param {boolean} options.returnMetadata - Include metadata in response
+   * @param {Object} [options] - Query options
+   * @param {number} [options.topK] - Number of results (default: 10)
+   * @param {Object} [options.filter] - Metadata filter
+   * @param {boolean} [options.returnValues] - Include vector values in response
+   * @param {boolean} [options.returnMetadata] - Include metadata in response
    * @returns {Promise<{matches: Array}>}
    */
   async query(vector, options = {}) {
@@ -115,7 +115,7 @@ export class VectorStore {
 export class VectorSearch {
   /**
    * @param {VectorStore} vectorStore - Vector store instance
-   * @param {AIClient} aiClient - AI client for embeddings
+   * @param {AIClient|EmbeddingHelper} aiClient - Source of query embeddings
    */
   constructor(vectorStore, aiClient) {
     this.store = vectorStore;
@@ -125,13 +125,20 @@ export class VectorSearch {
   /**
    * Search with natural language query
    * @param {string} query - Search query
-   * @param {Object} options - Search options
+   * @param {Object} [options] - Search options
    * @returns {Promise<Array>}
    */
   async search(query, options = {}) {
-    // Generate embedding for query
+    // Generate embedding for query.
+    //
+    // Accept either an AIClient, whose embed() returns one row per input
+    // (number[][]), or an EmbeddingHelper, whose embed() already unwraps a
+    // single string to number[]. This indexed element 0 unconditionally, so
+    // passing the EmbeddingHelper -- the companion class in this same module,
+    // and the obvious thing to reach for -- produced a scalar, which Vectorize
+    // rejects, with nothing in the chain to say why.
     const embeddings = await this.ai.embed(query);
-    const queryVector = embeddings[0];
+    const queryVector = Array.isArray(embeddings[0]) ? embeddings[0] : embeddings;
     
     // Query vector store
     const results = await this.store.query(queryVector, {
@@ -190,7 +197,7 @@ export class VectorSearch {
   /**
    * Find similar documents
    * @param {string} documentId - Source document ID
-   * @param {Object} options - Search options
+   * @param {Object} [options] - Search options
    */
   async findSimilar(documentId, options = {}) {
     const [doc] = await this.store.getByIds([documentId]);
@@ -229,28 +236,47 @@ export class EmbeddingHelper {
   }
 
   /**
-   * Chunk text for long documents
+   * Chunk text for long documents.
+   *
+   * `overlap` must be smaller than `chunkSize`. With overlap >= chunkSize the
+   * cursor advanced by `chunkSize - overlap <= 0` each pass, so this loop never
+   * terminated: it spun allocating chunks until the runtime killed the request.
+   * embedDocument() calls straight through to here, so the hang was reachable
+   * from the documented path. It throws now rather than clamping, because a
+   * silently corrected chunking config produces embeddings that do not match
+   * what the caller asked for.
+   *
    * @param {string} text - Text to chunk
-   * @param {Object} options - Chunking options
+   * @param {Object} [options] - Chunking options
+   * @param {number} [options.chunkSize=500] - Characters per chunk, > 0
+   * @param {number} [options.overlap=50] - Characters shared with the previous
+   *   chunk; must be < chunkSize
+   * @returns {Array<{text: string, start: number, end: number}>}
+   * @throws {RangeError} when chunkSize <= 0 or overlap is outside [0, chunkSize)
    */
   chunkText(text, options = {}) {
-    const chunkSize = options.chunkSize || 500;
-    const overlap = options.overlap || 50;
-    
-    const chunks = [];
-    let start = 0;
-    
-    while (start < text.length) {
-      const end = Math.min(start + chunkSize, text.length);
-      chunks.push({
-        text: text.slice(start, end),
-        start,
-        end
-      });
-      start = end - overlap;
-      if (start >= text.length - overlap) break;
+    const chunkSize = options.chunkSize ?? 500;
+    const overlap = options.overlap ?? 50;
+
+    if (!Number.isFinite(chunkSize) || chunkSize <= 0) {
+      throw new RangeError(`chunkText: chunkSize must be a positive number, got ${chunkSize}.`);
     }
-    
+    if (!Number.isFinite(overlap) || overlap < 0 || overlap >= chunkSize) {
+      throw new RangeError(
+        `chunkText: overlap must be >= 0 and < chunkSize (${chunkSize}), got ${overlap}.`
+      );
+    }
+
+    const chunks = [];
+    if (typeof text !== 'string' || text.length === 0) return chunks;
+
+    const stride = chunkSize - overlap; // > 0, guaranteed above
+    for (let start = 0; start < text.length; start += stride) {
+      const end = Math.min(start + chunkSize, text.length);
+      chunks.push({ text: text.slice(start, end), start, end });
+      if (end === text.length) break;
+    }
+
     return chunks;
   }
 
@@ -258,7 +284,7 @@ export class EmbeddingHelper {
    * Embed long document with chunking
    * @param {string} documentId - Document ID
    * @param {string} text - Document text
-   * @param {Object} options - Options
+   * @param {Object} [options] - Options
    */
   async embedDocument(documentId, text, options = {}) {
     const chunks = this.chunkText(text, options);

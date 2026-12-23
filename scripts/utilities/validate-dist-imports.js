@@ -51,10 +51,39 @@ async function validateDistImports() {
     fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')
   );
 
-  const exports = packageJson.exports;
+  const rawExports = packageJson.exports;
   const bins = packageJson.bin;
 
-  if (!exports) {
+  /**
+   * Resolve one `exports` entry to the JavaScript file it serves.
+   *
+   * An entry is either a bare path string or a conditions object such as
+   * `{ "types": "./types/x.d.ts", "default": "./dist/x.js" }`. This script
+   * assumed the string form and reported
+   * `The "path" argument must be of type string` for the two subpaths that now
+   * carry per-subpath types — a real failure, correctly caught, but one whose
+   * message pointed at path.join rather than at the cause.
+   *
+   * @param {string|Object} entry
+   * @returns {string|null} the runtime path, or null if there is none
+   */
+  const resolveExportTarget = (entry) => {
+    if (typeof entry === 'string') return entry;
+    if (entry && typeof entry === 'object') {
+      // Mirror Node's resolution order for the conditions this package uses.
+      return entry.import || entry.require || entry.default || null;
+    }
+    return null;
+  };
+
+  // Flatten to { subpath: runtimePath } so the checks below stay string-based.
+  const exports = Object.fromEntries(
+    Object.entries(rawExports || {})
+      .map(([name, entry]) => [name, resolveExportTarget(entry)])
+      .filter(([, target]) => target !== null)
+  );
+
+  if (!rawExports || Object.keys(exports).length === 0) {
     log(colors.red, '❌ ERROR: No exports defined in package.json');
     process.exit(1);
   }

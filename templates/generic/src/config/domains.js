@@ -1,4 +1,4 @@
-import { createDomainConfigSchema } from '@tamyla/clodo-framework';
+import { createDomainConfigSchema } from '@tamyla/clodo-framework/runtime';
 
 /**
  * Domain configuration for {{SERVICE_DISPLAY_NAME}}

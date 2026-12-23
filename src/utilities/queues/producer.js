@@ -24,8 +24,8 @@ export class QueueProducer {
   /**
    * Send a single message to the queue
    * @param {*} body - Message body (will be JSON serialized)
-   * @param {Object} options - Send options
-   * @param {number} options.delaySeconds - Delay before processing (max 12 hours)
+   * @param {Object} [options] - Send options
+   * @param {number} [options.delaySeconds] - Delay before processing (max 12 hours)
    * @returns {Promise<void>}
    */
   async send(body, options = {}) {
@@ -40,7 +40,7 @@ export class QueueProducer {
   /**
    * Send multiple messages in a batch
    * @param {Array<*>} bodies - Array of message bodies
-   * @param {Object} options - Batch options
+   * @param {Object} [options] - Batch options
    * @returns {Promise<void>}
    */
   async sendBatch(bodies, options = {}) {
@@ -55,7 +55,7 @@ export class QueueProducer {
   /**
    * Send a message with automatic retry info
    * @param {*} body - Message body
-   * @param {Object} options - Options including retry tracking
+   * @param {Object} [options] - Options including retry tracking
    */
   async sendWithRetry(body, options = {}) {
     const enhancedBody = {

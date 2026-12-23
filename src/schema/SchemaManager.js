@@ -142,6 +142,26 @@ export class SchemaManager {
     const tableName = schema.tableName;
     const columns = Object.keys(schema.columns);
 
+    /**
+     * Allowlist an identifier against the model's declared columns.
+     *
+     * `where` keys and `fields` entries were interpolated directly into the
+     * statement (`WHERE ${key} = ?`, `SELECT ${fields}`) while the values beside
+     * them were correctly bound. `columns` was already computed on the line
+     * above and never consulted. GenericRouteHandler feeds arbitrary URL query
+     * parameter names into `where`, so the column position was reachable from
+     * untrusted input.
+     */
+    const assertColumn = (name, context) => {
+      if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(schema.columns, name)) {
+        throw new Error(
+          `Unknown column '${name}' in ${context} for model '${modelName}'. ` +
+          `Allowed columns: ${columns.join(', ')}`
+        );
+      }
+      return name;
+    };
+
     let result;
     let parameterMapping = [];
 
@@ -168,6 +188,17 @@ export class SchemaManager {
         } else if (params.where) {
           const conditions = [];
           Object.entries(params.where).forEach(([key, value]) => {
+            assertColumn(key, 'where');
+            if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+              const operators = Object.keys(value).filter((k) => k.startsWith('$'));
+              if (operators.length > 0) {
+                throw new Error(
+                  `Query operators (${operators.join(', ')}) are not implemented for model ` +
+                  `'${modelName}'. Column '${key}' received an operator object; pass a plain ` +
+                  'value for equality matching.'
+                );
+              }
+            }
             conditions.push(`${key} = ?`);
             whereParams.push(value);
             parameterMapping.push(`where.${key}`);
@@ -175,7 +206,9 @@ export class SchemaManager {
           whereClause = `WHERE ${conditions.join(' AND ')}`;
         }
 
-        const selectFields = params.fields ? params.fields.join(', ') : columns.join(', ');
+        const selectFields = params.fields
+          ? params.fields.map((f) => assertColumn(f, 'fields')).join(', ')
+          : columns.join(', ');
         result = {
           sql: `SELECT ${selectFields} FROM ${tableName} ${whereClause}`,
           params: whereParams
@@ -612,100 +645,13 @@ export class SchemaManager {
 // Create singleton instance
 export const schemaManager = new SchemaManager();
 
-// Pre-register existing models for backward compatibility
-schemaManager.registerModel('users', {
-  tableName: 'users',
-  columns: {
-    id: { type: 'text', primaryKey: true },
-    email: { type: 'text', unique: true, required: true },
-    name: { type: 'text' },
-    is_email_verified: { type: 'integer', default: 0 },
-    created_at: { type: 'text', required: true },
-    updated_at: { type: 'text', required: true }
-  },
-  indexes: ['email'],
-  validation: {
-    required: ['email']
-  }
-});
-
-schemaManager.registerModel('magic_links', {
-  tableName: 'magic_links',
-  columns: {
-    id: { type: 'text', primaryKey: true },
-    token: { type: 'text', unique: true, required: true },
-    user_id: { type: 'text', required: true },
-    email: { type: 'text', required: true },
-    expires_at: { type: 'text', required: true },
-    used: { type: 'integer', default: 0 },
-    created_at: { type: 'text', required: true }
-  },
-  relationships: {
-    user: {
-      model: 'users',
-      type: 'belongsTo',
-      foreignKey: 'user_id'
-    }
-  },
-  indexes: ['token', 'user_id', 'expires_at']
-});
-
-schemaManager.registerModel('tokens', {
-  tableName: 'tokens',
-  columns: {
-    id: { type: 'text', primaryKey: true },
-    token: { type: 'text', unique: true, required: true },
-    user_id: { type: 'text', required: true },
-    type: { type: 'text', required: true },
-    expires_at: { type: 'text' },
-    created_at: { type: 'text', required: true }
-  },
-  relationships: {
-    user: {
-      model: 'users',
-      type: 'belongsTo',
-      foreignKey: 'user_id'
-    }
-  },
-  indexes: ['token', 'user_id', 'type']
-});
-
-schemaManager.registerModel('files', {
-  tableName: 'files',
-  columns: {
-    id: { type: 'text', primaryKey: true },
-    filename: { type: 'text', required: true },
-    original_name: { type: 'text', required: true },
-    mime_type: { type: 'text', required: true },
-    size: { type: 'integer', required: true },
-    user_id: { type: 'text', required: true },
-    path: { type: 'text', required: true },
-    status: { type: 'text', default: 'uploaded' },
-    created_at: { type: 'text', required: true },
-    updated_at: { type: 'text', required: true }
-  },
-  relationships: {
-    user: {
-      model: 'users',
-      type: 'belongsTo',
-      foreignKey: 'user_id'
-    }
-  },
-  indexes: ['user_id', 'status']
-});
-
-schemaManager.registerModel('logs', {
-  tableName: 'logs',
-  columns: {
-    id: { type: 'text', primaryKey: true },
-    level: { type: 'text', required: true },
-    message: { type: 'text', required: true },
-    user_id: { type: 'text' },
-    timestamp: { type: 'text', required: true },
-    metadata: { type: 'text' }
-  },
-  indexes: ['level', 'user_id', 'timestamp']
-});
-
-// Schema Manager initialized with 5 default models (users, magic_links, tokens, files, logs)
-// Set DEBUG=true to see registration logs
+// NOTE: five models (users, magic_links, tokens, files, logs) used to be
+// registered here at module scope, so importing this file registered one
+// particular application's schema -- including a magic-link auth table -- into
+// every consumer's registry. A library cannot ship a stranger's tables, and
+// AGENTS.md's rule against work at import time applies here too. They now live
+// in ./legacy-models.js and must be registered explicitly:
+//
+//   import { schemaManager } from './schema/SchemaManager.js';
+//   import { registerLegacyModels } from './schema/legacy-models.js';
+//   registerLegacyModels(schemaManager);

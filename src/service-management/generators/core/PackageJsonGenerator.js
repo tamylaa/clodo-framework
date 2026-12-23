@@ -5,6 +5,7 @@
  * scripts for development/testing/deployment, and proper metadata.
  */
 import { BaseGenerator } from '../BaseGenerator.js';
+import { FRAMEWORK_VERSION } from '../../../version/version.js';
 
 export class PackageJsonGenerator extends BaseGenerator {
   /**
@@ -161,7 +162,12 @@ export class PackageJsonGenerator extends BaseGenerator {
    */
   buildDependencies(coreInputs) {
     const dependencies = {
-      '@tamyla/clodo-framework': '^3.0.15',
+      // Pin to the generating framework's own major. This was hardcoded to
+      // '^3.0.15' while the framework shipped 4.x, so every generated service
+      // declared a dependency on a major that does not contain the APIs the
+      // generated code imports. Derived from FRAMEWORK_VERSION so it cannot
+      // drift again.
+      '@tamyla/clodo-framework': `^${FRAMEWORK_VERSION}`,
       uuid: '^13.0.0', // Always included (matches original GenerationEngine behavior)
       wrangler: '^3.0.0'
     };

@@ -1,14 +1,54 @@
 /**
  * Framework Info Module
- * Provides version detection and framework information
+ * Provides version detection and framework information.
+ *
+ * Worker-safe: this module imports nothing from Node. It previously imported
+ * `fs`, `path` and `url` to locate a package.json at runtime, which made
+ * `@tamyla/clodo-framework/worker` — the entry point the generated templates
+ * import — impossible to bundle for Cloudflare Workers. The version is a
+ * build-time constant now (see ./version.js), so nothing needs to be read from
+ * disk.
+ *
+ * `FrameworkInfo.getVersion()` reports the version of the *framework*. If you
+ * need the version a consuming service declares in its own package.json, read
+ * it in your own build or CLI code, where a filesystem exists.
  */
 
-import { readFileSync } from 'fs';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { FRAMEWORK_VERSION, FRAMEWORK_NAME } from './version.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+/**
+ * Describe the host without assuming Node. In a Worker there is no `process`,
+ * so every field is reported as 'unknown' rather than throwing.
+ *
+ * @returns {{runtime: string, node: string, platform: string, arch: string}}
+ */
+function describeRuntime() {
+  const hasProcess = typeof process !== 'undefined' && process?.versions != null;
+  if (!hasProcess) {
+    return { runtime: 'worker', node: 'unknown', platform: 'unknown', arch: 'unknown' };
+  }
+  return {
+    runtime: 'node',
+    node: process.version ?? 'unknown',
+    platform: process.platform ?? 'unknown',
+    arch: process.arch ?? 'unknown'
+  };
+}
+
+/**
+ * Parse a dotted version into numeric segments, ignoring any pre-release or
+ * build suffix on the last one ('1.2.3-beta.1' -> [1, 2, 3]).
+ *
+ * @param {string} value
+ * @returns {number[]|null} null when the value is not a dotted number
+ */
+function parseVersion(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const segments = String(value).trim().replace(/[-+].*$/, '').split('.');
+  if (segments.length === 0 || segments[0] === '') return null;
+  const parsed = segments.map((segment) => (/^\d+$/.test(segment) ? Number(segment) : NaN));
+  return parsed.some(Number.isNaN) ? null : parsed;
+}
 
 /**
  * Framework Information and Version Detection
@@ -16,81 +56,37 @@ const __dirname = dirname(__filename);
 export class FrameworkInfo {
 
   /**
-   * Get the current framework version from the consuming service's package.json
-   * @param {string} serviceRoot - Root directory of the consuming service (optional)
-   * @returns {string} Framework version or 'unknown' if not found
+   * Get the framework version.
+   *
+   * @param {string} [_serviceRoot] - Accepted for backwards compatibility and
+   *   ignored. Version resolution no longer touches the filesystem.
+   * @returns {string} Framework version
    */
-  static getVersion(serviceRoot = null) {
-    try {
-      // Try to find package.json in the consuming service
-      const searchPaths = [
-        serviceRoot,
-        process.cwd(),
-        resolve(process.cwd(), '..'),
-        resolve(process.cwd(), '../..')
-      ].filter(Boolean);
-
-      for (const searchPath of searchPaths) {
-        try {
-          const packagePath = resolve(searchPath, 'package.json');
-          const packageContent = readFileSync(packagePath, 'utf8');
-          const packageJson = JSON.parse(packageContent);
-
-          // Check for the framework dependency
-          const frameworkDep = packageJson.dependencies?.['@tamyla/clodo-framework'] ||
-                              packageJson.devDependencies?.['@tamyla/clodo-framework'];
-
-          if (frameworkDep) {
-            // Extract version from semver range (e.g., "^4.0.11" -> "4.0.11", ">=4.0.0" -> "4.0.0")
-            const version = frameworkDep.replace(/^[^\d]*/, '').split(/[\s-]/)[0];
-            return version || frameworkDep;
-          }
-        } catch (error) {
-          // Continue searching other paths
-          continue;
-        }
-      }
-
-      // Fallback: try to get version from the framework's own package.json
-      try {
-        const frameworkPackagePath = resolve(__dirname, '../../package.json');
-        const frameworkPackage = JSON.parse(readFileSync(frameworkPackagePath, 'utf8'));
-        return frameworkPackage.version || 'unknown';
-      } catch (error) {
-        return 'unknown';
-      }
-
-    } catch (error) {
-      console.warn('Framework version detection failed:', error.message);
-      return 'unknown';
-    }
+  static getVersion(_serviceRoot = null) {
+    return FRAMEWORK_VERSION;
   }
 
   /**
    * Get detailed framework information
-   * @param {string} serviceRoot - Root directory of the consuming service (optional)
+   * @param {string} [serviceRoot] - Accepted for backwards compatibility; ignored
    * @returns {Object} Framework information object
    */
   static getInfo(serviceRoot = null) {
     const version = this.getVersion(serviceRoot);
 
     return {
-      name: '@tamyla/clodo-framework',
+      name: FRAMEWORK_NAME,
       version: version,
       detected: version !== 'unknown',
       timestamp: new Date().toISOString(),
-      environment: {
-        node: process.version,
-        platform: process.platform,
-        arch: process.arch
-      }
+      environment: describeRuntime()
     };
   }
 
   /**
    * Check if the current version meets minimum requirements
    * @param {string} minVersion - Minimum required version
-   * @param {string} serviceRoot - Root directory of the consuming service (optional)
+   * @param {string} [serviceRoot] - Accepted for backwards compatibility; ignored
    * @returns {boolean} True if version meets requirements
    */
   static meetsMinimumVersion(minVersion, serviceRoot = null) {
@@ -101,20 +97,26 @@ export class FrameworkInfo {
     }
 
     try {
-      const current = currentVersion.split('.').map(Number);
-      const minimum = minVersion.split('.').map(Number);
+      const current = parseVersion(currentVersion);
+      const minimum = parseVersion(minVersion);
+
+      // Fail closed. An unparseable minimum used to compare as a series of
+      // zeroes, so meetsMinimumVersion('not-a-version') returned true and a
+      // caller guarding on it ran anyway.
+      if (current === null || minimum === null) return false;
 
       for (let i = 0; i < Math.max(current.length, minimum.length); i++) {
-        const currentPart = current[i] || 0;
-        const minimumPart = minimum[i] || 0;
+        const currentPart = current[i] ?? 0;
+        const minimumPart = minimum[i] ?? 0;
 
         if (currentPart > minimumPart) return true;
         if (currentPart < minimumPart) return false;
       }
 
       return true; // versions are equal
-    } catch (error) {
-      console.warn('Version comparison failed:', error.message);
+    } catch {
+      // No console here: this module loads inside a Worker, where a warning on
+      // a comparison failure is noise the caller cannot act on.
       return false;
     }
   }

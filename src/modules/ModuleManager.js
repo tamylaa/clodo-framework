@@ -227,8 +227,12 @@ export class ModuleManager {
     const executionContext = options.enableHookIsolation !== false ? 
       this._createIsolatedContext(context, hook.module) : context;
 
+    // The timer must be cleared once the race settles, whichever side wins. Leaving it
+    // pending keeps a timer (and this closure) alive for the full timeout on every hook
+    // invocation, which accumulates under sustained hook traffic. [F3]
+    let timeoutId;
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         const error = new Error(`Hook execution timeout after ${options.timeout}ms`);
         error.name = 'TimeoutError';
         reject(error);
@@ -245,11 +249,13 @@ export class ModuleManager {
         result,
         executionTime: Date.now() - startTime
       };
-      
+
     } catch (error) {
       // Add execution time to error context
       error.executionTime = Date.now() - startTime;
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

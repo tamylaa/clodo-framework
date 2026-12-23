@@ -13,6 +13,39 @@
 /**
  * KV Storage wrapper with convenience methods
  */
+/**
+ * Normalise the accepted `setMany` shapes to [key, value] pairs.
+ *
+ * @param {Object<string, *>|Map<string, *>|Array<[string, *]>|Array<{key: string, value: *}>} entries
+ * @returns {Array<[string, *]>}
+ * @throws {TypeError} when a shape cannot be interpreted, rather than silently
+ *   writing a key named after an array index
+ */
+function normalizeEntries(entries) {
+  if (entries instanceof Map) return [...entries];
+
+  if (Array.isArray(entries)) {
+    return entries.map((item, index) => {
+      if (Array.isArray(item) && item.length === 2 && typeof item[0] === 'string') {
+        return [item[0], item[1]];
+      }
+      if (item && typeof item === 'object' && typeof item.key === 'string') {
+        return [item.key, item.value];
+      }
+      throw new TypeError(
+        `setMany: entry at index ${index} is neither a [key, value] pair nor ` +
+        '{ key, value }. Pass an object map, a Map, or an array of either form.'
+      );
+    });
+  }
+
+  if (entries && typeof entries === 'object') return Object.entries(entries);
+
+  throw new TypeError(
+    `setMany: expected an object map, a Map or an array, got ${typeof entries}.`
+  );
+}
+
 export class KVStorage {
   /**
    * @param {KVNamespace} namespace - KV namespace binding
@@ -27,8 +60,8 @@ export class KVStorage {
   /**
    * Get a value from KV
    * @param {string} key - Key to retrieve
-   * @param {Object} options - Get options
-   * @param {string} options.type - Return type: 'text', 'json', 'arrayBuffer', 'stream'
+   * @param {Object} [options] - Get options
+   * @param {string} [options.type] - Return type: 'text', 'json', 'arrayBuffer', 'stream'
    * @returns {Promise<*>}
    */
   async get(key, options = {}) {
@@ -39,7 +72,7 @@ export class KVStorage {
   /**
    * Get value with metadata
    * @param {string} key - Key to retrieve
-   * @param {Object} options - Get options
+   * @param {Object} [options] - Get options
    * @returns {Promise<{value: *, metadata: Object}>}
    */
   async getWithMetadata(key, options = {}) {
@@ -51,10 +84,10 @@ export class KVStorage {
    * Set a value in KV
    * @param {string} key - Key to set
    * @param {*} value - Value to store (objects will be JSON serialized)
-   * @param {Object} options - Put options
-   * @param {number} options.expirationTtl - TTL in seconds
-   * @param {number} options.expiration - Unix timestamp for expiration
-   * @param {Object} options.metadata - Custom metadata
+   * @param {Object} [options] - Put options
+   * @param {number} [options.expirationTtl] - TTL in seconds
+   * @param {number} [options.expiration] - Unix timestamp for expiration
+   * @param {Object} [options.metadata] - Custom metadata
    * @returns {Promise<void>}
    */
   async set(key, value, options = {}) {
@@ -79,10 +112,10 @@ export class KVStorage {
 
   /**
    * List keys in KV
-   * @param {Object} options - List options
-   * @param {string} options.prefix - Key prefix to filter by
-   * @param {number} options.limit - Maximum keys to return
-   * @param {string} options.cursor - Pagination cursor
+   * @param {Object} [options] - List options
+   * @param {string} [options.prefix] - Key prefix to filter by
+   * @param {number} [options.limit] - Maximum keys to return
+   * @param {string} [options.cursor] - Pagination cursor
    * @returns {Promise<{keys: Array, list_complete: boolean, cursor: string}>}
    */
   async list(options = {}) {
@@ -141,16 +174,20 @@ export class KVStorage {
   }
 
   /**
-   * Set multiple key-value pairs
-   * @param {Object} entries - Key-value pairs to set
-   * @param {Object} options - Put options (applied to all)
+   * Set multiple key-value pairs.
+   *
+   * Accepts any of the shapes a caller is likely to have, because `getMany`
+   * returns a Map and `setMany` previously took only a plain object: handing it
+   * `[...await kv.getMany(keys)]` wrote a single key named "0" whose value was
+   * the whole wrapper, with no error. Round-tripping now works.
+   *
+   * @param {Object<string, *>|Map<string, *>|Array<[string, *]>|Array<{key: string, value: *}>} entries
+   * @param {Object} [options] - Put options (applied to all)
    * @returns {Promise<void>}
    */
   async setMany(entries, options = {}) {
     await Promise.all(
-      Object.entries(entries).map(([key, value]) => 
-        this.set(key, value, options)
-      )
+      normalizeEntries(entries).map(([key, value]) => this.set(key, value, options))
     );
   }
 }

@@ -185,7 +185,19 @@ export class WranglerDeployer {
         console.error(`   ${output.trim()}`);
       });
 
+      // Timeout timer must be cleared when the child exits normally, otherwise every
+      // wrangler invocation keeps a timer alive for the full timeout window and can
+      // reject an already-settled promise. [F4]
+      let timeoutId;
+      const clearTimer = () => {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = undefined;
+        }
+      };
+
       child.on('close', (code) => {
+        clearTimer();
         const success = code === 0;
         resolve({
           success,
@@ -197,12 +209,13 @@ export class WranglerDeployer {
       });
 
       child.on('error', (error) => {
+        clearTimer();
         reject(new Error(`Failed to execute wrangler: ${error.message}`));
       });
 
       // Handle timeout
       if (options.timeout) {
-        setTimeout(() => {
+        timeoutId = setTimeout(() => {
           child.kill('SIGTERM');
           reject(new Error(`Wrangler command timed out after ${options.timeout}ms`));
         }, options.timeout);

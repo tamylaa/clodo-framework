@@ -8,13 +8,21 @@
 import { mkdirSync, rmSync, existsSync, writeFileSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { createFixtureDir, getRunRoot } from '../helpers/fixtures.js';
 import { execSync } from 'child_process';
 
 export class TestEnvironment {
   constructor(options = {}) {
     this.name = options.name || `cli-test-${Date.now()}`;
-    this.baseDir = options.baseDir || join(tmpdir(), 'clodo-cli-tests');
-    this.testDir = join(this.baseDir, this.name);
+    // The default base directory used to be a single fixed path
+    // (<tmpdir>/clodo-cli-tests) shared by every suite. test-setup.js deletes that
+    // directory wholesale in beforeAll and afterAll, so one suite could wipe
+    // another's working directory mid-run. Each environment now gets its own
+    // atomically-unique directory inside the per-run root. [E6]
+    this.baseDir = options.baseDir || getRunRoot();
+    this.testDir = options.baseDir
+      ? join(this.baseDir, this.name)
+      : createFixtureDir(`cli-env-${this.name}`);
     this.keepOnFailure = options.keepOnFailure !== false;
     this.verbose = options.verbose || false;
     this.frameworkVersion = options.frameworkVersion || '3.0.14';

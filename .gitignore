@@ -71,6 +71,13 @@ temp/
 *.tgz
 
 # Test output files
+# Safety net for [E6]: tests must write fixtures to the per-run temp root via
+# test/helpers/fixtures.js, never into the repo. These entries make a regression
+# invisible to `git status` instead of leaving untracked files in the tree.
+test-output/
+test/test-output/
+test/**/validation-test-output/
+test/**/interactive-test-output/
 test-results.txt
 test-failures.txt
 test-*.txt
@@ -134,3 +141,6 @@ V4.4.1_RELEASE_SUMMARY.md
 fix-tests.js
 analyze-test-failures.js
 get-test-summary.js
+
+# Generated from JSDoc by `npm run build:types`; rebuilt, never edited.
+types/generated/

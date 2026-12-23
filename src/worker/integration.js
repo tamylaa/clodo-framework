@@ -1,3 +1,37 @@
+/**
+ * Worker integration helpers.
+ *
+ * ⚠️ Name collisions with `src/middleware/factories.js` and
+ * `src/validation/environmentGuard.js`
+ * ---------------------------------------------------------------------------
+ * Five names below also exist elsewhere in this package **with incompatible
+ * signatures**. Both sets are real, both are tested, and which one you get
+ * depends on the import path — which is a trap worth stating plainly:
+ *
+ *   createCorsMiddleware     here: (opts) => (handler) => (req, env, ctx) => Response
+ *                            factories.js: (opts) => { preprocess, postprocess }
+ *   createErrorHandler       same split
+ *   createRateLimitGuard     same split
+ *   composeMiddleware        composes the decorator form here, the
+ *                            preprocess/postprocess form in factories.js
+ *   createEnvironmentGuard   here: (allowedEnvironments: string[])
+ *                            validation/environmentGuard.js: (config: object)
+ *
+ * The package root (`@tamyla/clodo-framework`) and the Worker entry
+ * (`@tamyla/clodo-framework/runtime`) both resolve to the **factories.js /
+ * environmentGuard.js** versions — the explicit named re-export in
+ * src/index.js wins over the `export *` from this module. Every template and
+ * generator uses that contract.
+ *
+ * The decorator-style helpers in this file are reachable only via
+ * `@tamyla/clodo-framework/worker`. They are kept because
+ * test/worker/worker-integration.test.js covers them (39 tests) and removing
+ * them would delete working, tested behaviour — not because the duplication is
+ * desirable. New code should import from `/runtime`.
+ *
+ * Tracked as F10; de-duplicating properly is a breaking change for a 5.0.
+ */
+
 import { getDomainFromEnv, createEnvironmentConfig } from '../config/domains.js';
 
 // Import COMMON_FEATURES from worker-safe constants (no Node.js dependencies)

@@ -81,6 +81,25 @@ export {
   ParameterNotSupportedError,
   VersionCompatibilityError
 } from './errors/integrationErrors.js';
+export {
+  ClodoStubError,
+  ClodoNotImplementedError,
+  assertNotStub,
+  notImplemented,
+  isProductionContext
+} from './errors/stubGuard.js';
+
+// Reliability primitives — see docs/RELIABILITY_PLAYBOOK.md
+export {
+  ReliabilityPolicy,
+  CriticalStepError,
+  RetryPolicy,
+  RetryExhaustedError,
+  classifyRetryability,
+  computeBackoff,
+  withRetry
+} from './reliability/index.js';
+
 export { MockServiceOrchestrator, createMockFramework } from './testing/mockFramework.js';
 
 // CLI utilities (for framework CLI commands)
@@ -97,7 +116,14 @@ export { FrameworkInfo } from './version/FrameworkInfo.js';
 export { TemplateRuntime } from './utils/TemplateRuntime.js';
 export { HealthChecker } from './monitoring/HealthChecker.js';
 
-export const FRAMEWORK_VERSION = '4.6.1';
+// Re-exported from the generated single source of truth, which `prebuild` syncs
+// from package.json and `check:version` verifies. This constant used to be typed
+// out here and drifted twice (4.6.2 and 4.6.3 both shipped stale) because the
+// lane asserting it was advisory. There is now nothing to keep in step by hand.
+// `export ... from` creates no local binding, and this file uses the value below,
+// so import it and re-export explicitly.
+import { FRAMEWORK_VERSION } from './version/version.js';
+export { FRAMEWORK_VERSION };
 export const FRAMEWORK_NAME = 'Clodo Framework';
 
 // ─── Compatibility Constants (for consistent wrangler.toml generation) ──

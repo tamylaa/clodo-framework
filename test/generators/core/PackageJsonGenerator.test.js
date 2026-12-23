@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { PackageJsonGenerator } from '../../../src/service-management/generators/core/PackageJsonGenerator.js';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('PackageJsonGenerator', () => {
   let tempDir;
@@ -13,8 +14,7 @@ describe('PackageJsonGenerator', () => {
 
   beforeEach(async () => {
     const uniqueId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    tempDir = path.join(os.tmpdir(), `clodo-packagejson-test-${uniqueId}`);
-    await fs.mkdir(tempDir, { recursive: true });
+    tempDir = createFixtureDir('clodo-packagejson-test');
 
     generator = new PackageJsonGenerator({
       servicePath: tempDir

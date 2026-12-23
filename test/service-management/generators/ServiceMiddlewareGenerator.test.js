@@ -3,6 +3,7 @@ import { ServiceMiddlewareGenerator } from '../../../src/service-management/gene
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('ServiceMiddlewareGenerator', () => {
   let gen;
@@ -10,7 +11,7 @@ describe('ServiceMiddlewareGenerator', () => {
   let servicePath;
 
   beforeEach(async () => {
-    tmpDir = path.join(os.tmpdir(), `svc-mw-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = createFixtureDir('svc-mw');
     servicePath = path.join(tmpDir, 'services', 'user-service');
     await fs.mkdir(servicePath, { recursive: true });
     gen = new ServiceMiddlewareGenerator();
@@ -33,7 +34,12 @@ describe('ServiceMiddlewareGenerator', () => {
     expect(exists).toBe(true);
 
     const content = await fs.readFile(expectedPath, 'utf-8');
-    expect(content).toContain("from '@tamyla/clodo-framework'");
+    // Must be the /runtime subpath: the package root re-exports the CLI and
+    // deployment orchestrators, which import child_process and cannot be
+    // bundled for Workers. Asserting the absence of the bare root is the
+    // part that catches a regression.
+    expect(content).toContain("from '@tamyla/clodo-framework/runtime'");
+    expect(content).not.toMatch(/from '@tamyla\/clodo-framework';/);
     expect(content).toContain('middlewareConfig');
     expect(content).toContain('createMiddlewareStack');
   });
@@ -47,7 +53,12 @@ describe('ServiceMiddlewareGenerator', () => {
     const content = await fs.readFile(expectedPath, 'utf-8');
 
     // Even with legacy option, new generator always produces framework-based config
-    expect(content).toContain("from '@tamyla/clodo-framework'");
+    // Must be the /runtime subpath: the package root re-exports the CLI and
+    // deployment orchestrators, which import child_process and cannot be
+    // bundled for Workers. Asserting the absence of the bare root is the
+    // part that catches a regression.
+    expect(content).toContain("from '@tamyla/clodo-framework/runtime'");
+    expect(content).not.toMatch(/from '@tamyla\/clodo-framework';/);
     expect(content).toContain('createMiddlewareStack');
   });
 });

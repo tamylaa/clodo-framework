@@ -535,4 +535,59 @@ describe('SchemaManager', () => {
       expect(schemaManager.cacheStats.hits).toBe(1);
     });
   });
+
+  describe('generateSQL identifier validation (SQL injection regression)', () => {
+    // `where` keys and `fields` entries were interpolated into the statement
+    // (`WHERE ${key} = ?`, `SELECT ${fields}`) while the values beside them were
+    // bound correctly. `Object.keys(schema.columns)` was computed one line above
+    // and never used to check them.
+    const model = 'InjectionProbe';
+    const schema = {
+      tableName: 'probe',
+      columns: {
+        id: { type: 'string', primaryKey: true },
+        email: { type: 'string' },
+        secret: { type: 'string' }
+      }
+    };
+
+    beforeEach(() => {
+      schemaManager.registerModel(model, schema);
+    });
+
+    test('rejects an injected where key', () => {
+      expect(() =>
+        schemaManager.generateSQL(model, 'read', { where: { "id = 'x' OR 1=1 --": 'v' } })
+      ).toThrow(/Unknown column/);
+    });
+
+    test('rejects an undeclared where key', () => {
+      expect(() =>
+        schemaManager.generateSQL(model, 'read', { where: { status: 'active' } })
+      ).toThrow(/Unknown column 'status'/);
+    });
+
+    test('rejects an injected field in the select list', () => {
+      expect(() =>
+        schemaManager.generateSQL(model, 'read', { fields: ['id', '* FROM probe; --'] })
+      ).toThrow(/Unknown column/);
+    });
+
+    test('rejects an operator object it cannot interpret', () => {
+      expect(() =>
+        schemaManager.generateSQL(model, 'read', { where: { email: { $gt: 1 } } })
+      ).toThrow(/not implemented/);
+    });
+
+    test('declared columns still produce a parameterised statement', () => {
+      const result = schemaManager.generateSQL(model, 'read', {
+        where: { email: 'a@b.c' },
+        fields: ['id', 'email']
+      });
+
+      expect(result.sql).toContain('SELECT id, email FROM probe');
+      expect(result.sql).toContain('WHERE email = ?');
+      expect(result.params).toEqual(['a@b.c']);
+    });
+  });
 });

@@ -3,6 +3,7 @@ import { WranglerConfigManager } from '../../../src/utils/deployment/wrangler-co
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
+import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('WranglerConfigManager', () => {
   let manager;
@@ -11,8 +12,7 @@ describe('WranglerConfigManager', () => {
 
   beforeEach(async () => {
     // Create unique test directory for each test
-    testDir = path.join(os.tmpdir(), `wrangler-test-${Date.now()}-${Math.random().toString(36).substring(7)}`);
-    await fs.mkdir(testDir, { recursive: true });
+    testDir = createFixtureDir('wrangler-test');
     testConfigPath = path.join(testDir, 'wrangler.toml');
     
     // Ensure clean state
