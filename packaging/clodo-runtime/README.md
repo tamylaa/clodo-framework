@@ -5,7 +5,7 @@ Queues, Workers AI, Durable Objects, Analytics Engine, Email and service
 bindings.
 
 **Zero dependencies. Tree-shakeable. Bundles for the Workers runtime** — every
-one of its 28 entry points is checked against the Workers import graph on each
+one of its 26 entry points is checked against the Workers import graph on each
 build, so nothing here can reach a Node builtin.
 
 ```bash
