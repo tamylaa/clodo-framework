@@ -1,124 +1,84 @@
 /**
  * FrameworkInfo Unit Tests
  *
- * Tests the FrameworkInfo class for version detection and framework information
+ * FrameworkInfo reports the version of the *framework*, as a build-time
+ * constant from src/version/version.js.
+ *
+ * It used to resolve the version by reading a package.json off disk at runtime
+ * -- first the consuming service's, then the framework's -- and the previous
+ * version of this suite asserted that behaviour by mocking `fs`. That contract
+ * is gone, for two reasons:
+ *
+ *   1. No caller ever used it. Every call site in src/ invokes getVersion()
+ *      with no argument (see src/api/frameworkCapabilities.js:29,
+ *      src/api/versionCompatibility.js:24 and src/worker/integration.js:111),
+ *      so the serviceRoot probe was reachable only from this test.
+ *   2. src/worker/integration.js calls getInfo() inside a Worker. The `fs`,
+ *      `path` and `url` imports that the probe needed made
+ *      @tamyla/clodo-framework/worker impossible to bundle for Cloudflare
+ *      Workers at all -- which is the entry point every generated template
+ *      imports. One readFileSync tainted the whole subpath.
+ *
+ * The argument is still accepted and ignored, so existing callers keep working.
+ * The suite below therefore tests the constant-version contract, and guards the
+ * property that made the change necessary: this module imports nothing from
+ * Node.
  */
 
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { describe, test, expect } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
-// Mock ES6 modules using unstable_mockModule for proper hoisting behavior
-jest.unstable_mockModule('fs', () => ({
-  readFileSync: jest.fn()
-}));
+import { FrameworkInfo } from '../../src/version/FrameworkInfo.js';
+import { FRAMEWORK_VERSION, FRAMEWORK_NAME } from '../../src/version/version.js';
 
-jest.unstable_mockModule('process', () => ({
-  cwd: jest.fn()
-}));
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-jest.unstable_mockModule('path', () => ({
-  resolve: jest.fn(),
-  dirname: jest.fn()
-}));
-
-// Import mocked modules and FrameworkInfo with dynamic imports
-const { readFileSync } = await import('fs');
-const { cwd } = await import('process');
-const { resolve, dirname } = await import('path');
-const { FrameworkInfo } = await import('../../src/version/FrameworkInfo.js');
+/**
+ * Build a version string relative to the real one, so these assertions cannot
+ * go stale on a release. bump(-1) is the previous patch, bump(1) the next.
+ */
+function bumpPatch(offset) {
+  const parts = FRAMEWORK_VERSION.split('.').map(Number);
+  parts[2] = parts[2] + offset;
+  return parts.join('.');
+}
 
 describe('FrameworkInfo', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    // Set up mocks
-    readFileSync.mockImplementation(() => '{}');
-    cwd.mockReturnValue('/current/working/dir');
-    resolve.mockImplementation((...args) => args.join('/'));
-    dirname.mockImplementation((path) => path.split('/').slice(0, -1).join('/'));
-  });
-
   describe('getVersion', () => {
-    test('should return version from consuming service package.json', () => {
-      const mockPackageJson = {
-        dependencies: {
-          '@tamyla/clodo-framework': '^4.0.13'
-        }
-      };
-
-      readFileSync.mockReturnValue(JSON.stringify(mockPackageJson));
-
-      const version = FrameworkInfo.getVersion('/test/service');
-      expect(version).toBe('4.0.13');
-      expect(readFileSync).toHaveBeenCalledWith('/test/service/package.json', 'utf8');
+    test('returns the framework version as a build-time constant', () => {
+      expect(FrameworkInfo.getVersion()).toBe(FRAMEWORK_VERSION);
     });
 
-    test('should return version from devDependencies', () => {
-      const mockPackageJson = {
-        devDependencies: {
-          '@tamyla/clodo-framework': '~4.0.12'
-        }
-      };
-
-      readFileSync.mockReturnValue(JSON.stringify(mockPackageJson));
-
-      const version = FrameworkInfo.getVersion();
-      expect(version).toBe('4.0.12');
+    test('agrees with package.json, the single source of truth', () => {
+      const pkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8'));
+      expect(FrameworkInfo.getVersion()).toBe(pkg.version);
     });
 
-    test('should handle version ranges correctly', () => {
-      const testCases = [
-        { range: '^4.0.13', expected: '4.0.13' },
-        { range: '~4.0.12', expected: '4.0.12' },
-        { range: '>=4.0.0', expected: '4.0.0' },
-        { range: '4.0.13', expected: '4.0.13' }
-      ];
-
-      testCases.forEach(({ range, expected }) => {
-        const mockPackageJson = {
-          dependencies: { '@tamyla/clodo-framework': range }
-        };
-        readFileSync.mockReturnValue(JSON.stringify(mockPackageJson));
-
-        const version = FrameworkInfo.getVersion();
-        expect(version).toBe(expected);
-      });
+    test('ignores the legacy serviceRoot argument instead of throwing', () => {
+      // Kept for backwards compatibility with callers written against the
+      // filesystem-probing version.
+      expect(FrameworkInfo.getVersion('/no/such/service')).toBe(FRAMEWORK_VERSION);
+      expect(FrameworkInfo.getVersion(null)).toBe(FRAMEWORK_VERSION);
     });
 
-    test('should fallback to framework package.json when service package.json not found', () => {
-      // Mock service package.json not found
-      readFileSync
-        .mockImplementationOnce(() => { throw new Error('File not found'); })
-        .mockImplementationOnce(() => { throw new Error('File not found'); })
-        .mockImplementationOnce(() => { throw new Error('File not found'); })
-        .mockReturnValue(JSON.stringify({ version: '4.0.13' }));
-
-      const version = FrameworkInfo.getVersion();
-      expect(version).toBe('4.0.13');
-    });
-
-    test('should return unknown when version cannot be determined', () => {
-      readFileSync.mockImplementation(() => { throw new Error('File not found'); });
-
-      const version = FrameworkInfo.getVersion();
-      expect(version).toBe('unknown');
+    test('never returns a range or a non-semver string', () => {
+      expect(FrameworkInfo.getVersion()).toMatch(/^\d+\.\d+\.\d+/);
     });
   });
 
   describe('getInfo', () => {
-    test('should return complete framework information', () => {
-      const mockPackageJson = {
-        dependencies: { '@tamyla/clodo-framework': '^4.0.13' }
-      };
-
-      readFileSync.mockReturnValue(JSON.stringify(mockPackageJson));
-
-      const info = FrameworkInfo.getInfo('/test/service');
+    test('returns complete framework information', () => {
+      const info = FrameworkInfo.getInfo();
 
       expect(info).toEqual({
-        name: '@tamyla/clodo-framework',
-        version: '4.0.13',
+        name: FRAMEWORK_NAME,
+        version: FRAMEWORK_VERSION,
         detected: true,
         timestamp: expect.any(String),
         environment: {
+          runtime: 'node',
           node: process.version,
           platform: process.platform,
           arch: process.arch
@@ -126,46 +86,87 @@ describe('FrameworkInfo', () => {
       });
     });
 
-    test('should handle unknown version', () => {
-      readFileSync.mockImplementation(() => { throw new Error('File not found'); });
+    test('reports a parseable timestamp', () => {
+      const { timestamp } = FrameworkInfo.getInfo();
+      expect(Number.isNaN(Date.parse(timestamp))).toBe(false);
+    });
 
-      const info = FrameworkInfo.getInfo();
-
-      expect(info.version).toBe('unknown');
-      expect(info.detected).toBe(false);
+    test('describes the runtime without assuming process exists', () => {
+      // In a Worker there is no `process`; describeRuntime() must report
+      // 'worker' and 'unknown' rather than throwing on process.versions.
+      const saved = globalThis.process;
+      try {
+        // eslint-disable-next-line no-global-assign
+        delete globalThis.process;
+        expect(FrameworkInfo.getInfo().environment).toEqual({
+          runtime: 'worker',
+          node: 'unknown',
+          platform: 'unknown',
+          arch: 'unknown'
+        });
+      } finally {
+        globalThis.process = saved;
+      }
     });
   });
 
   describe('meetsMinimumVersion', () => {
-    beforeEach(() => {
-      const mockPackageJson = {
-        dependencies: { '@tamyla/clodo-framework': '^4.0.13' }
-      };
-      readFileSync.mockReturnValue(JSON.stringify(mockPackageJson));
+    test('returns true when the framework version meets the minimum', () => {
+      expect(FrameworkInfo.meetsMinimumVersion(bumpPatch(-1))).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion(FRAMEWORK_VERSION)).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion('0.0.1')).toBe(true);
     });
 
-    test('should return true when version meets minimum', () => {
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.10')).toBe(true);
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.13')).toBe(true);
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.0')).toBe(true);
+    test('returns false when the framework version is below the minimum', () => {
+      expect(FrameworkInfo.meetsMinimumVersion(bumpPatch(1))).toBe(false);
+      expect(FrameworkInfo.meetsMinimumVersion('999.0.0')).toBe(false);
     });
 
-    test('should return false when version is below minimum', () => {
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.14')).toBe(false);
-      expect(FrameworkInfo.meetsMinimumVersion('4.1.0')).toBe(false);
-      expect(FrameworkInfo.meetsMinimumVersion('5.0.0')).toBe(false);
+    test('compares segment by segment, not lexically', () => {
+      // '4.10.0' > '4.9.0' numerically but not as strings.
+      expect(FrameworkInfo.meetsMinimumVersion('1.2.3')).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion('1.10.0')).toBe(true);
     });
 
-    test('should return false when version is unknown', () => {
-      readFileSync.mockImplementation(() => { throw new Error('File not found'); });
-
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.0')).toBe(false);
+    test('treats a shorter minimum as zero-padded', () => {
+      const [major] = FRAMEWORK_VERSION.split('.');
+      expect(FrameworkInfo.meetsMinimumVersion(major)).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion(`${major}.0`)).toBe(true);
     });
 
-    test('should handle patch version comparisons', () => {
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.12')).toBe(true); // 4.0.13 >= 4.0.12
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.13')).toBe(true); // 4.0.13 >= 4.0.13
-      expect(FrameworkInfo.meetsMinimumVersion('4.0.14')).toBe(false); // 4.0.13 < 4.0.14
+    test('ignores a pre-release suffix on the minimum', () => {
+      expect(FrameworkInfo.meetsMinimumVersion(`${bumpPatch(-1)}-beta.1`)).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion(`${bumpPatch(1)}-beta.1`)).toBe(false);
+    });
+
+    test('fails closed on a minimum it cannot parse', () => {
+      // This used to return true: an unparseable minimum became a series of
+      // zeroes, so every comparison passed and the guard did nothing.
+      for (const bad of ['not-a-version', '', '   ', 'v4.0.0', '^4.0.0', 'latest', null, undefined, {}, []]) {
+        expect(FrameworkInfo.meetsMinimumVersion(bad)).toBe(false);
+      }
+    });
+  });
+
+  describe('worker safety', () => {
+    test('imports nothing from Node', () => {
+      // The regression this guards: `import { readFileSync } from 'fs'` here
+      // made @tamyla/clodo-framework/worker unbundleable for Cloudflare
+      // Workers, because integration.js calls getInfo(). npm run
+      // check:worker-safe walks the whole graph; this keeps the signal local
+      // to the file that caused it.
+      const source = readFileSync(
+        resolve(repoRoot, 'src', 'version', 'FrameworkInfo.js'),
+        'utf8'
+      );
+      const specifiers = [...source.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)]
+        .map((match) => match[1]);
+
+      expect(specifiers.length).toBeGreaterThan(0);
+      for (const specifier of specifiers) {
+        expect(specifier.startsWith('.')).toBe(true);
+      }
+      expect(source).not.toMatch(/require\s*\(/);
     });
   });
 });

@@ -36,6 +36,21 @@ function describeRuntime() {
 }
 
 /**
+ * Parse a dotted version into numeric segments, ignoring any pre-release or
+ * build suffix on the last one ('1.2.3-beta.1' -> [1, 2, 3]).
+ *
+ * @param {string} value
+ * @returns {number[]|null} null when the value is not a dotted number
+ */
+function parseVersion(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const segments = String(value).trim().replace(/[-+].*$/, '').split('.');
+  if (segments.length === 0 || segments[0] === '') return null;
+  const parsed = segments.map((segment) => (/^\d+$/.test(segment) ? Number(segment) : NaN));
+  return parsed.some(Number.isNaN) ? null : parsed;
+}
+
+/**
  * Framework Information and Version Detection
  */
 export class FrameworkInfo {
@@ -82,12 +97,17 @@ export class FrameworkInfo {
     }
 
     try {
-      const current = currentVersion.split('.').map(Number);
-      const minimum = String(minVersion).split('.').map(Number);
+      const current = parseVersion(currentVersion);
+      const minimum = parseVersion(minVersion);
+
+      // Fail closed. An unparseable minimum used to compare as a series of
+      // zeroes, so meetsMinimumVersion('not-a-version') returned true and a
+      // caller guarding on it ran anyway.
+      if (current === null || minimum === null) return false;
 
       for (let i = 0; i < Math.max(current.length, minimum.length); i++) {
-        const currentPart = current[i] || 0;
-        const minimumPart = minimum[i] || 0;
+        const currentPart = current[i] ?? 0;
+        const minimumPart = minimum[i] ?? 0;
 
         if (currentPart > minimumPart) return true;
         if (currentPart < minimumPart) return false;
