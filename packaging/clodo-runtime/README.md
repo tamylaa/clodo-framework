@@ -1,16 +1,29 @@
 # @tamyla/clodo-runtime
 
+[![npm](https://img.shields.io/npm/v/@tamyla/clodo-runtime)](https://www.npmjs.com/package/@tamyla/clodo-runtime)
+[![install size](https://packagephobia.com/badge?p=@tamyla/clodo-runtime)](https://packagephobia.com/result?p=@tamyla/clodo-runtime)
+[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](https://www.npmjs.com/package/@tamyla/clodo-runtime?activeTab=dependencies)
+[![license](https://img.shields.io/npm/l/@tamyla/clodo-runtime)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE)
+
 Ergonomic helpers for Cloudflare Workers bindings: KV, R2, D1, Vectorize,
 Queues, Workers AI, Durable Objects, Analytics Engine, Email and service
 bindings.
 
-**Zero dependencies. Tree-shakeable. Bundles for the Workers runtime** — every
-one of its 26 entry points is checked against the Workers import graph on each
-build, so nothing here can reach a Node builtin.
+**Zero dependencies. One import per binding. Bundles for the Workers runtime**
+— every one of its 26 entry points is checked against the Workers import graph
+on each build, so nothing here can reach a Node builtin. No `nodejs_compat`, no
+compatibility flags, no polyfills.
 
 ```bash
 npm install @tamyla/clodo-runtime
 ```
+
+> **Status: `0.x`.** The code is older than the version number — it shipped for
+> about a year inside `@tamyla/clodo-framework`, where it could not be used (see
+> [below](#relationship-to-tamylaclodo-framework)). The *packaging* is new and
+> the surface may still move before 1.0. 87 contract tests cover it, and writing
+> them found eight defects, all fixed — [CHANGELOG.md](./CHANGELOG.md) names
+> every one.
 
 ## What this is, and what it isn't
 
@@ -72,13 +85,74 @@ export default {
 };
 ```
 
+### Declare the bindings
+
+`env.MY_KV` exists only because `wrangler.jsonc` says so. Nothing in this
+package creates a binding; it wraps one you have already declared. If the
+snippet above reads `undefined`, this is the missing half:
+
+```jsonc
+{
+  "name": "my-worker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+
+  // wrangler kv namespace create MY_KV
+  "kv_namespaces": [
+    { "binding": "MY_KV", "id": "<id wrangler printed>" }
+  ],
+
+  // wrangler r2 bucket create my-bucket
+  "r2_buckets": [
+    { "binding": "MY_BUCKET", "bucket_name": "my-bucket" }
+  ],
+
+  // wrangler d1 create my-db
+  "d1_databases": [
+    { "binding": "DB", "database_name": "my-db", "database_id": "<id>" }
+  ],
+
+  "ai": { "binding": "AI" },
+
+  // wrangler vectorize create my-index --dimensions 768 --metric cosine
+  "vectorize": [
+    { "binding": "VECTORIZE", "index_name": "my-index" }
+  ],
+
+  // wrangler queues create my-queue
+  "queues": {
+    "producers": [{ "binding": "MY_QUEUE", "queue": "my-queue" }],
+    "consumers": [{ "queue": "my-queue", "max_batch_size": 10 }]
+  },
+
+  "analytics_engine_datasets": [
+    { "binding": "ANALYTICS", "dataset": "my_dataset" }
+  ],
+
+  "durable_objects": {
+    "bindings": [{ "name": "GAME", "class_name": "Game" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Game"] }
+  ]
+}
+```
+
+Take only the blocks you need — an unused binding is a resource you are paying
+attention to for nothing. The binding **name** is yours to choose; it is the
+key on `env`, and the only contract between the two files.
+
+Durable Object classes additionally have to be exported from your Worker's
+entry module, and a class that is in `durable_objects.bindings` but missing
+from `migrations` will fail at deploy rather than at runtime.
+
 ## What's covered
 
 | Binding | Import | Main exports |
 | --- | --- | --- |
 | KV | `/utilities/kv` | `KVStorage`, `KVCache`, `KVWithMetadata` |
 | R2 | `/utilities/storage` | `R2Storage`, `handleFileUpload`, `serveFile` |
-| D1 | `/services`, `/schema` | `GenericDataService`, `SchemaManager` |
+| D1 | `/services`, `/schema` | `GenericDataService`, `D1Client`, `SchemaManager` |
 | Queues | `/utilities/queues` | `QueueProducer`, `QueueConsumer`, `MessageBuilder`, `MessageTypes` |
 | Vectorize | `/utilities/vectorize` | `VectorStore`, `VectorSearch`, `EmbeddingHelper` |
 | Workers AI | `/utilities/ai` | `AIClient`, `Models`, `createSSEStream`, `streamResponse` |
@@ -92,6 +166,53 @@ export default {
 Also included, usable or ignorable as you like: `/routing` (`EnhancedRouter`),
 `/middleware` (CORS, logging, errors, rate limiting, API-key and bearer auth),
 `/validation/env` (`EnvironmentGuard`), `/errors`, and `/reliability`.
+
+## Method reference
+
+The names, so you do not have to guess them. `R2Storage` uploads with
+`upload()` and has no `put()`; `MetricsCollector` increments with `counter()`
+and has no `increment()`. Both are easy guesses and both are wrong, which is
+why this table is here.
+
+Curated to what you call — internal helpers are omitted. Every subpath ships
+`.d.ts`, so your editor has the complete surface with signatures.
+
+| Class | Methods |
+| --- | --- |
+| `KVStorage` | `get`, `set`, `delete`, `list`, `exists`, `getMany`, `setMany`, `getWithMetadata` |
+| `KVCache` | `get`, `set`, `delete`, `getOrSet`, `wrap`, `invalidatePrefix` |
+| `KVWithMetadata` | `get`, `set`, `updateMetadata` |
+| `R2Storage` | `upload`, `get`, `head`, `delete`, `deleteMany`, `list`, `exists`, `copy`, `move`, `createSignedUrlInfo` |
+| `QueueProducer` | `send`, `sendBatch`, `sendWithRetry` |
+| `QueueConsumer` | `process`, `processTyped`, `ackAll`, `retryAll`, `getStats` |
+| `MessageBuilder` | `data`, `meta`, `priority`, `build` |
+| `VectorStore` | `insert`, `upsert`, `query`, `getByIds`, `deleteByIds`, `describe` |
+| `VectorSearch` | `search`, `indexDocument`, `indexDocuments`, `findSimilar` |
+| `EmbeddingHelper` | `embed`, `chunkText`, `embedDocument` |
+| `AIClient` | `run`, `generateText`, `chat`, `embed`, `generateImage`, `classifyImage`, `detectObjects`, `transcribe`, `translate`, `summarize`, `analyzeSentiment`, `similarity` |
+| `DurableObjectBase` | `getState`, `setState`, `deleteState`, `getMany`, `setMany`, `listState`, `transaction`, `setAlarm`, `getAlarm`, `deleteAlarm`, `json`, `error` |
+| `Counter` | `getValue`, `increment`, `decrement`, `set`, `reset`, `getHistory` |
+| `SessionStore` | `getSession`, `setSession`, `updateSession`, `deleteSession` |
+| `WebSocketRoom` | `handleWebSocket`, `broadcast`, `getMembers`, `getRoomState` |
+| `AnalyticsWriter` | `write`, `writeBatch` |
+| `EventTracker` | `pageView`, `event`, `error`, `apiRequest`, `userAction` |
+| `MetricsCollector` | `timing`, `counter`, `gauge`, `request`, `startTimer`, `flush` |
+| `EmailHandler` | `parse`, `forward`, `reply`, `reject`, `raw`, `rawText` |
+| `EmailBuilder` | `from`, `to`, `cc`, `bcc`, `subject`, `text`, `html`, `header`, `attachment`, `build` |
+| `ServiceBindingClient` | `fetch`, `get`, `post`, `put`, `patch`, `delete` |
+| `RPCClient` | `call`, `batch` |
+| `ScheduledHandler` | `register`, `setDefault`, `use`, `handle` |
+| `JobScheduler` | `schedule`, `getReadyJobs`, `complete`, `reschedule` |
+| `SessionManager` | `create`, `get`, `update`, `destroy`, `refresh` |
+| `Leaderboard` | `setScore`, `incrementScore`, `getRank`, `getScore`, `getTop`, `getAround` |
+| `GenericDataService` | `create`, `find`, `findById`, `findAll`, `update`, `delete`, `count`, `exists`, `paginate`, `clearCache` |
+| `D1Client` | `all`, `first`, `run`, `batch`, `generateId`, `getCurrentTimestamp` |
+| `SchemaManager` | `registerModel`, `getModel`, `getAllModels`, `hasModel`, `generateSQL`, `validateData` |
+
+`UpstashRedis` mirrors the Redis command names it supports: `get`, `set`,
+`del`, `exists`, `expire`, `ttl`, `incr`, `incrby`, `decr`, the `h*` hash
+commands, the `l*`/`r*` list commands, the `s*` set commands, the `z*` sorted-set
+commands, plus `execute` and `pipeline` for anything not wrapped.
 
 ### Two shapes, deliberately
 
@@ -123,12 +244,14 @@ they are `fetch`-based, but they are a third-party service and need an Upstash
 token, not a binding. The other exports from that path (`RateLimiter`,
 `SessionManager`, `Leaderboard`) are KV-backed and need no such thing.
 
+Their constructors differ, which is worth knowing before you hit it:
+`new UpstashCache(url, token, options)` builds its own client, while
+`new RateLimiter(redis, options)` takes one you already made.
+
 ## D1, and SQL identifiers
 
 `GenericDataService` gives you CRUD over a D1 table from a schema definition,
-with filtering, sorting and pagination:
-
-Declare your table once, then query it:
+with filtering, sorting and pagination. Declare your table once, then query it:
 
 ```js
 import { schemaManager }                  from '@tamyla/clodo-runtime/schema';
@@ -166,6 +289,10 @@ in the column position.
 
 Operators are `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte` and `$like`.
 
+`findAll` takes `limit`, `offset`, `orderBy` and `where` — and **rejects any
+other key**. Filter criteria go in `where`; passing `{ filters: … }` used to
+return the whole table.
+
 Importing `/schema` registers **no** models. Earlier versions pre-registered
 five tables from one particular application — including a magic-link auth table
 — at import time, so every consumer inherited them and a consumer's own `users`
@@ -186,11 +313,7 @@ every name it declares is really exported, because `tsc --noEmit` checks a
 `.d.ts` against itself and not against the JavaScript.
 
 Checked against a `strict` consumer project, these are the mistakes the types
-reject rather than merely decorate. Note what that check does **not** prove:
-0.1.0 rejected these eight and also rejected `findAll({ where })` and
-`write({ blobs })`, because seven option properties the code defaults were
-documented as required. Testing that wrong code fails is only half the job;
-0.1.1 tests that right code compiles.
+reject rather than merely decorate:
 
 | Mistake | |
 | --- | --- |
@@ -228,59 +351,45 @@ problem here and is not:
 
 ## Status
 
-Honest version: the code here has been published for a year inside
-`@tamyla/clodo-framework`, where it could not be used, because that package's
-entry point pulls in `child_process` and cannot be bundled for Workers at all.
-This package is that code extracted and gated — new packaging, not new code.
-
 - 11 binding families, 68 modules, zero dependencies.
-- Every entry point bundles for `--platform=browser --conditions=worker`,
-  verified on each build.
 - 87 contract tests drive each family against mocks of the binding it wraps.
-  Writing them, and driving the packaged tarball from a consumer Worker, found
-  eight defects. All are fixed; each fix was verified by planting its failure.
+- Every entry point bundles for the Workers runtime, verified on each build.
+  You can check that claim without trusting it — point esbuild at any subpath
+  and see that it resolves nothing from Node:
 
-  Wrong on the documented path:
+  ```bash
+  npx esbuild --bundle --format=esm --platform=browser \
+    --conditions=worker,browser --external:cloudflare:* \
+    --outfile=probe-bundle.js \
+    node_modules/@tamyla/clodo-runtime/dist/runtime.js
+  ```
 
-  - `setMany` silently wrote a single key named `"0"` when handed an array.
-  - `chunkText` never terminated when `overlap >= chunkSize`, burning a
-    Worker's CPU until the runtime killed the request.
-  - `GenericDataService` required a five-method client that nothing in the
-    package implemented and nothing documented, so every D1 query threw.
-  - importing the schema module registered five tables from one application
-    into every consumer's registry.
-  - `UpstashRedis` interpolated command arguments into the REST URL path
-    unencoded, so any value holding `/`, `?` or a space became extra
-    arguments: caching an object containing a URL corrupted it and left the
-    `EX <ttl>` in the wrong position.
+  esbuild prints the bundle size and exits 0. A Node builtin anywhere in the
+  graph would instead stop it with `Could not resolve "node:fs"`, naming the
+  file and line that reached it, and exit 1.
 
-  Silently wrong rather than loud, which is worse:
+- Writing the tests, and driving the packaged tarball from a consumer Worker,
+  found eight defects. All are fixed, each verified by planting its failure.
+  [CHANGELOG.md](./CHANGELOG.md) names every one and what it did.
 
-  - `findAll()` dropped any option key it did not recognise, so
-    `findAll({ filters: { tenantId } })` — a fair guess, since the sibling
-    methods take criteria positionally — ran with no `WHERE` clause and
-    returned every row. It is an error now.
-  - `VectorSearch` indexed element 0 of whatever its embedding source
-    returned, so handing it `EmbeddingHelper` (the companion class in the
-    same module) produced a scalar that Vectorize rejects. It accepts either.
-  - `EventTracker` and `MetricsCollector` re-wrapped an `AnalyticsWriter`,
-    constructing fine and then throwing at the first write — which for
-    `error()` means throwing from inside a catch block.
-
-- Versioned `0.x` because this packaging is new and the surface may still move.
-  The code is older than the version number suggests; the shape is not.
-
-Things that are not done, stated plainly: the contract tests cover each
-family's meaningful paths against mocks, not exhaustively, and nothing here has
-been run against live Upstash, Vectorize or Workers AI endpoints — the AI and
-Upstash tests assert on the request that would be sent.
+Not done, stated plainly: the contract tests cover each family's meaningful
+paths against mocks, not exhaustively, and nothing here has been run against
+live Upstash, Vectorize or Workers AI endpoints — those tests assert on the
+request that would be sent. There is no CI badge above because this package's
+checks run in the parent repository's pipeline, which is not currently green
+for unrelated reasons; the build gates described here run locally on every
+`build:runtime` and block the publish.
 
 ## Relationship to @tamyla/clodo-framework
 
 `@tamyla/clodo-framework` also contains service generators, a deployment
 orchestrator and a CLI. Those are Node programs and stay there. **Do not import
 that package in a Worker** — it cannot be bundled for one, in any published
-version. If you are migrating, the subpaths kept their names:
+version: its entry point reaches `child_process`, which has no polyfill on
+Workers even with `nodejs_compat`. Every published version is deprecated for
+that reason.
+
+If you are migrating, the subpaths kept their names:
 
 ```diff
 - import { KVStorage } from '@tamyla/clodo-framework/utilities/kv';

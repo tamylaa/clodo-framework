@@ -47,7 +47,7 @@ const verify = process.argv.includes('--verify');
 
 /** Name and version of the package being produced. */
 const PKG_NAME = '@tamyla/clodo-runtime';
-const PKG_VERSION = '0.1.1';
+const PKG_VERSION = '0.1.2';
 
 const sourcePkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8'));
 
@@ -254,6 +254,10 @@ function build() {
     resolve(repoRoot, 'packaging', 'clodo-runtime', 'README.md'),
     resolve(outRoot, 'README.md')
   );
+  copyFileSync(
+    resolve(repoRoot, 'packaging', 'clodo-runtime', 'CHANGELOG.md'),
+    resolve(outRoot, 'CHANGELOG.md')
+  );
 
   // package.json
   const exportsMap = {};
@@ -303,12 +307,18 @@ function build() {
     description:
       'Ergonomic, typed helpers for Cloudflare Workers bindings — KV, R2, D1, ' +
       'Vectorize, Queues, Workers AI, Durable Objects, Analytics Engine and ' +
-      'Email. Zero dependencies, tree-shakeable, bundles for the Workers runtime.',
+      'Email. Zero dependencies, one import per binding, bundles for the ' +
+      'Workers runtime.',
     type: 'module',
     license: sourcePkg.license,
     author: sourcePkg.author,
-    repository: sourcePkg.repository,
-    homepage: sourcePkg.homepage,
+    // npm renders homepage/repository/bugs as the three sidebar links. The
+    // organisation site does not mention this package, and the repository root
+    // is the deprecated framework's, so both point at the package's own
+    // directory, which holds its README and CHANGELOG.
+    repository: { ...sourcePkg.repository, directory: 'packaging/clodo-runtime' },
+    homepage:
+      'https://github.com/tamylaa/clodo-framework/tree/main/packaging/clodo-runtime',
     bugs: sourcePkg.bugs,
     keywords: [
       'cloudflare', 'cloudflare-workers', 'workers', 'd1', 'kv', 'r2',
@@ -327,11 +337,14 @@ function build() {
     // it, while a TypeScript one almost certainly has it already.
     peerDependencies: { '@cloudflare/workers-types': '>=4.0.0' },
     peerDependenciesMeta: { '@cloudflare/workers-types': { optional: true } },
-    // Measured: tree-shaking works. The minimal template's imports bundle to
-    // 5.2 kB as declared, 4.7 kB with sideEffects:false — a 0.5 kB difference,
-    // so nothing here relies on a side effect at import time.
+    // Measured: the minimal template's imports bundle to 5.2 kB as declared and
+    // 4.7 kB with sideEffects:false — 0.5 kB, so this is not where the size win
+    // comes from; the 26 per-binding subpaths are. It is declared because it is
+    // true: nothing here relies on a side effect at import time. Do not sell it
+    // as the headline — the package description said "tree-shakeable" until
+    // 0.1.2 and that overstated a 0.5 kB effect.
     sideEffects: false,
-    files: ['dist', 'types', 'README.md', 'LICENSE'],
+    files: ['dist', 'types', 'README.md', 'CHANGELOG.md', 'LICENSE'],
     publishConfig: { access: 'public' }
   };
 
