@@ -42,7 +42,10 @@ const base = useDist ? 'dist' : 'src';
 const WORKER_ENTRIES = [
   'runtime.js',
   'worker/index.js',
+  'services/index.js',
   'services/GenericDataService.js',
+  'services/D1Client.js',
+  'schema/legacy-models.js',
   'schema/SchemaManager.js',
   'routing/EnhancedRouter.js',
   'routing/RequestContext.js',

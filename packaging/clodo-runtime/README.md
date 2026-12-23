@@ -1,0 +1,231 @@
+# @tamyla/clodo-runtime
+
+Ergonomic helpers for Cloudflare Workers bindings: KV, R2, D1, Vectorize,
+Queues, Workers AI, Durable Objects, Analytics Engine, Email and service
+bindings.
+
+**Zero dependencies. Tree-shakeable. Bundles for the Workers runtime** — every
+one of its 28 entry points is checked against the Workers import graph on each
+build, so nothing here can reach a Node builtin.
+
+```bash
+npm install @tamyla/clodo-runtime
+```
+
+## What this is, and what it isn't
+
+Cloudflare's bindings are good primitives with thin ergonomics. You write the
+same `JSON.parse(await env.KV.get(key))`, the same cache-aside, the same queue
+envelope, the same cursor loop over `list()`, in every project. This package is
+those patterns, typed and tested.
+
+It is **not a router and not a framework**. If you want routing and middleware,
+use [Hono](https://hono.dev) — that argument is settled and Hono won it. This
+works alongside it.
+
+It is **not infrastructure-as-code**. If you want to declare your resources, use
+[Alchemy](https://alchemy.run) or Terraform or `wrangler.jsonc`. This is about
+*using* bindings at runtime, not creating them.
+
+```
+   provision your resources   →   Alchemy / wrangler / Terraform
+   route your requests        →   Hono
+   use your bindings          →   this
+```
+
+## Quick look
+
+```js
+import { KVStorage, KVCache } from '@tamyla/clodo-runtime/utilities/kv';
+import { R2Storage }          from '@tamyla/clodo-runtime/utilities/storage';
+import { QueueProducer }      from '@tamyla/clodo-runtime/utilities/queues';
+import { AIClient, Models }   from '@tamyla/clodo-runtime/utilities/ai';
+
+export default {
+  async fetch(request, env) {
+    const kv = new KVStorage(env.MY_KV);
+    const cache = new KVCache(env.MY_KV);
+    const r2 = new R2Storage(env.MY_BUCKET);
+    const ai = new AIClient(env.AI);
+
+    // Objects in, objects out. No JSON.parse at the call site.
+    await kv.set('user:1', { name: 'Ada' }, { expirationTtl: 3600 });
+    const user = await kv.get('user:1');
+
+    // Cache-aside, written once.
+    const report = await cache.getOrSet('report:today', async () => {
+      return expensiveQuery(env.DB);
+    }, { ttl: 300 });
+
+    // Batch reads return a Map; setMany takes it straight back.
+    const many = await kv.getMany(['a', 'b', 'c']);
+
+    // Paginated list() collapsed into one call.
+    const { objects } = await r2.list('uploads/');
+
+    const answer = await ai.generateText('Summarise this', {
+      model: Models.TEXT_GENERATION
+    });
+
+    return Response.json({ user, report, objects, answer });
+  }
+};
+```
+
+## What's covered
+
+| Binding | Import | Main exports |
+| --- | --- | --- |
+| KV | `/utilities/kv` | `KVStorage`, `KVCache`, `KVWithMetadata` |
+| R2 | `/utilities/storage` | `R2Storage`, `handleFileUpload`, `serveFile` |
+| D1 | `/services`, `/schema` | `GenericDataService`, `SchemaManager` |
+| Queues | `/utilities/queues` | `QueueProducer`, `QueueConsumer`, `MessageBuilder`, `MessageTypes` |
+| Vectorize | `/utilities/vectorize` | `VectorStore`, `VectorSearch`, `EmbeddingHelper` |
+| Workers AI | `/utilities/ai` | `AIClient`, `Models`, `createSSEStream`, `streamResponse` |
+| Durable Objects | `/utilities/durable-objects` | `DurableObjectBase`, `Counter`, `RateLimiter`, `SessionStore`, `WebSocketRoom` |
+| Analytics Engine | `/utilities/analytics` | `AnalyticsWriter`, `EventTracker`, `MetricsCollector` |
+| Email | `/utilities/email` | `EmailHandler`, `EmailParser`, `EmailBuilder` |
+| Service bindings | `/utilities/bindings` | `ServiceBindingClient`, `RPCClient`, `ServiceRouter` |
+| Cron | `/utilities/scheduled` | `ScheduledHandler`, `CronJob`, `JobScheduler` |
+| Cache / Redis | `/utilities/cache` | `RateLimiter`, `SessionManager`, `Leaderboard`, `UpstashRedis` |
+
+Also included, usable or ignorable as you like: `/routing` (`EnhancedRouter`),
+`/middleware` (CORS, logging, errors, rate limiting, API-key and bearer auth),
+`/validation/env` (`EnvironmentGuard`), `/errors`, and `/reliability`.
+
+### Two shapes, deliberately
+
+Most families are **wrappers you call**: `new KVStorage(env.KV)` and then
+`.get()`, `.set()`, `.getMany()`.
+
+The Durable Object classes are **base classes you extend**. Durable Objects are
+addressed over `fetch`, so `Counter.increment(request)` takes a `Request` and
+returns a `Response`, reading `?amount=` from the URL. That is the grain of the
+platform, not an inconsistency — but it means you subclass these rather than
+call them:
+
+```js
+import { DurableObjectBase } from '@tamyla/clodo-runtime/utilities/durable-objects';
+
+export class Game extends DurableObjectBase {
+  async fetch(request) {
+    const board = await this.getState('board', []);   // storage, typed
+    return this.json({ board });                      // Response helper
+  }
+}
+```
+
+### One thing that isn't a Cloudflare binding
+
+`/utilities/cache` exports `UpstashRedis` and `UpstashCache`, which talk to
+[Upstash](https://upstash.com) over its REST API. They work in a Worker because
+they are `fetch`-based, but they are a third-party service and need an Upstash
+token, not a binding. The other exports from that path (`RateLimiter`,
+`SessionManager`, `Leaderboard`) are KV-backed and need no such thing.
+
+## D1, and SQL identifiers
+
+`GenericDataService` gives you CRUD over a D1 table from a schema definition,
+with filtering, sorting and pagination:
+
+Declare your table once, then query it:
+
+```js
+import { schemaManager }                  from '@tamyla/clodo-runtime/schema';
+import { GenericDataService, D1Client }   from '@tamyla/clodo-runtime/services';
+
+schemaManager.registerModel('users', {
+  tableName: 'users',
+  columns: {
+    id:         { type: 'text', primaryKey: true },
+    name:       { type: 'text' },
+    status:     { type: 'text' },
+    age:        { type: 'integer' },
+    created_at: { type: 'text' }
+  }
+});
+
+// Inside the Worker:
+const users = new GenericDataService(new D1Client(env.DB), 'users');
+
+const page = await users.paginate(
+  { status: 'active', age: { $gte: 18 } },
+  { page: 1, limit: 20 }
+);
+```
+
+`D1Client` wraps the raw binding: `GenericDataService` calls `all`, `first`,
+`run`, `generateId` and `getCurrentTimestamp`, none of which a D1 binding has.
+Pass your own object instead if you want different id or timestamp generation.
+
+Values are parameterised and **identifiers are allowlisted against the schema**,
+not quoted. A column or sort direction the schema does not declare is rejected
+rather than escaped. This matters because `GenericRouteHandler` will map URL
+query parameters onto filter keys for you, which puts caller-controlled strings
+in the column position.
+
+Operators are `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte` and `$like`.
+
+Importing `/schema` registers **no** models. Earlier versions pre-registered
+five tables from one particular application — including a magic-link auth table
+— at import time, so every consumer inherited them and a consumer's own `users`
+table collided silently. If you were relying on that, opt in explicitly:
+
+```js
+import { registerLegacyModels } from '@tamyla/clodo-runtime/schema/legacy-models';
+registerLegacyModels(schemaManager);
+```
+
+## Types
+
+`types/runtime.d.ts` covers the middleware lifecycle, the environment guard,
+query operators and a generic `GenericDataService<T>`. A test asserts that every
+name it declares is really exported, because `tsc --noEmit` checks a `.d.ts`
+against itself and not against the JavaScript.
+
+The binding helpers above are **not declared yet** and resolve as `any`. They
+carry JSDoc, and the plan is to generate declarations from it. Until then your
+editor will not catch a typo in `kv.getMany`.
+
+## Status
+
+Honest version: the code here has been published for a year inside
+`@tamyla/clodo-framework`, where it could not be used, because that package's
+entry point pulls in `child_process` and cannot be bundled for Workers at all.
+This package is that code extracted and gated — new packaging, not new code.
+
+- 11 binding families, 68 modules, zero dependencies.
+- Every entry point bundles for `--platform=browser --conditions=worker`,
+  verified on each build.
+- 49 contract tests drive each family against mocks of the binding it wraps.
+  Writing them, and installing the packaged tarball into a fresh project, found
+  four real bugs — all fixed:
+  - `setMany` silently wrote a single key named `"0"` when handed an array.
+  - `chunkText` never terminated when `overlap >= chunkSize`, burning a
+    Worker's CPU until the runtime killed the request.
+  - `GenericDataService` required a five-method client that nothing in the
+    package implemented and nothing documented, so every D1 query threw.
+  - importing the schema module registered five tables from one application
+    into every consumer's registry.
+- Versioned `0.x` because this packaging is new and the surface may still move.
+  The code is older than the version number suggests; the shape is not.
+
+Things that are not done, stated plainly: the binding helpers have no type
+declarations; coverage is one meaningful path per family, not exhaustive; and
+`UpstashRedis` is untested against a live Upstash instance.
+
+## Relationship to @tamyla/clodo-framework
+
+`@tamyla/clodo-framework` also contains service generators, a deployment
+orchestrator and a CLI. Those are Node programs and stay there. **Do not import
+that package in a Worker** — it cannot be bundled for one, in any published
+version. If you are migrating, the subpaths kept their names:
+
+```diff
+- import { KVStorage } from '@tamyla/clodo-framework/utilities/kv';
++ import { KVStorage } from '@tamyla/clodo-runtime/utilities/kv';
+```
+
+## License
+
+MIT

@@ -20,7 +20,8 @@
       "types": "./types/runtime.d.ts",
       "default": "./dist/runtime.js"
     },
-    "./services": "./dist/services/GenericDataService.js",
+    "./services": "./dist/services/index.js",
+    "./schema/legacy-models": "./dist/schema/legacy-models.js",
     "./schema": "./dist/schema/SchemaManager.js",
     "./modules": "./dist/modules/ModuleManager.js",
     "./routing": "./dist/routing/EnhancedRouter.js",
@@ -139,6 +140,8 @@
     "type-check": "tsc --noEmit",
     "check:types": "npm run type-check",
     "check:bundle": "node scripts/utilities/check-bundle.js",
+    "build:runtime": "npm run build && node scripts/build-runtime-package.js --verify",
+    "pack:runtime": "npm run build:runtime && cd build/clodo-runtime && npm pack",
     "check:worker-safe": "node scripts/utilities/check-worker-safe.js",
     "check:worker-safe:dist": "node scripts/utilities/check-worker-safe.js --dist",
     "sync:version": "node scripts/utilities/sync-version.js",
@@ -194,6 +197,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "esbuild": "^0.25.4",
     "@babel/cli": "^7.23.0",
     "@babel/core": "^7.23.0",
     "@babel/plugin-syntax-import-meta": "^7.10.4",
