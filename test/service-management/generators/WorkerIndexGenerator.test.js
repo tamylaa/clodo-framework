@@ -43,7 +43,12 @@ describe('WorkerIndexGenerator', () => {
     // Verify the file was created by reading it
     const content = await fs.readFile(expectedPath, 'utf-8');
     // New generator imports from the framework package, not local middleware files
-    expect(content).toContain("from '@tamyla/clodo-framework'");
+    // Must be the /runtime subpath: the package root re-exports the CLI and
+    // deployment orchestrators, which import child_process and cannot be
+    // bundled for Workers. Asserting the absence of the bare root is the
+    // part that catches a regression.
+    expect(content).toContain("from '@tamyla/clodo-framework/runtime'");
+    expect(content).not.toMatch(/from '@tamyla\/clodo-framework';/);
     expect(content).toContain('createEnhancedRouter');
     expect(content).toContain('composeMiddleware');
     expect(content).toContain('createEnvironmentGuard');

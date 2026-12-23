@@ -43,8 +43,12 @@ export class ServiceMiddlewareGenerator extends BaseGenerator {
  * Service Type: ${coreInputs.serviceType}
  *
  * This file configures the middleware stack for your service.
- * All middleware is imported from @tamyla/clodo-framework — no local
+ * All middleware is imported from @tamyla/clodo-framework/runtime — no local
  * duplicates. Edit the options below to customize behavior.
+ *
+ * The import is the /runtime subpath, not the package root: the root re-exports
+ * the CLI and deployment orchestrators, which need child_process and cannot be
+ * bundled for the Workers runtime.
  */
 
 import {
@@ -52,7 +56,7 @@ import {
   createErrorHandler,
   createLogger,${features.rateLimiting ? '\n  createRateLimitGuard,' : ''}${features.authentication ? '\n  createBearerAuth,' : ''}
   composeMiddleware
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 
 /**
  * Middleware configuration for ${coreInputs.serviceName}

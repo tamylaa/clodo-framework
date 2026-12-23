@@ -61,7 +61,7 @@ export class DomainsConfigGenerator extends BaseGenerator {
   _buildDomainsConfig(coreInputs, confirmedValues) {
     const timestamp = new Date().toISOString();
     
-    return `import { createDomainConfigSchema } from '@tamyla/clodo-framework';
+    return `import { createDomainConfigSchema } from '@tamyla/clodo-framework/runtime';
 
 /**
  * Domain configuration for ${confirmedValues.displayName}

@@ -16,7 +16,7 @@ import {
   composeMiddleware,
   HealthChecker,
   createEnvironmentGuard
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 
 import { getKV, putKV, listKV } from '@tamyla/clodo-framework/utilities';
 

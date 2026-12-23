@@ -115,7 +115,7 @@ export class WorkerIndexGenerator extends BaseGenerator {
 
 import {
   ${frameworkImports.join(',\n  ')}
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 ${utilityImports.length > 0 ? `\nimport { ${utilityImports.join(', ')} } from '@tamyla/clodo-framework/utilities';\n` : ''}
 // ── Environment validation ────────────────────────────────────────────
 const envGuard = createEnvironmentGuard({

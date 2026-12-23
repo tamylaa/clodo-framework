@@ -11,7 +11,7 @@ import {
   createCorsMiddleware,
   createErrorHandler,
   composeMiddleware
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 
 const middleware = composeMiddleware(
   createCorsMiddleware({ origins: ['*'] }),

@@ -116,10 +116,14 @@ export { FrameworkInfo } from './version/FrameworkInfo.js';
 export { TemplateRuntime } from './utils/TemplateRuntime.js';
 export { HealthChecker } from './monitoring/HealthChecker.js';
 
-// Must match package.json `version`. test/src/index.test.js asserts this, and that
-// test is now on a blocking release lane — 4.6.2 and 4.6.3 both shipped with this
-// constant stale because the lane was advisory.
-export const FRAMEWORK_VERSION = '4.6.3';
+// Re-exported from the generated single source of truth, which `prebuild` syncs
+// from package.json and `check:version` verifies. This constant used to be typed
+// out here and drifted twice (4.6.2 and 4.6.3 both shipped stale) because the
+// lane asserting it was advisory. There is now nothing to keep in step by hand.
+// `export ... from` creates no local binding, and this file uses the value below,
+// so import it and re-export explicitly.
+import { FRAMEWORK_VERSION } from './version/version.js';
+export { FRAMEWORK_VERSION };
 export const FRAMEWORK_NAME = 'Clodo Framework';
 
 // ─── Compatibility Constants (for consistent wrangler.toml generation) ──

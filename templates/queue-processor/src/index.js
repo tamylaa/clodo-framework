@@ -17,7 +17,7 @@ import {
   createLogger,
   composeMiddleware,
   createEnvironmentGuard
-} from '@tamyla/clodo-framework';
+} from '@tamyla/clodo-framework/runtime';
 
 import {
   QueueProducer,
