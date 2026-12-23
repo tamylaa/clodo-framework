@@ -115,7 +115,7 @@ export class VectorStore {
 export class VectorSearch {
   /**
    * @param {VectorStore} vectorStore - Vector store instance
-   * @param {AIClient} aiClient - AI client for embeddings
+   * @param {AIClient|EmbeddingHelper} aiClient - Source of query embeddings
    */
   constructor(vectorStore, aiClient) {
     this.store = vectorStore;
@@ -129,9 +129,16 @@ export class VectorSearch {
    * @returns {Promise<Array>}
    */
   async search(query, options = {}) {
-    // Generate embedding for query
+    // Generate embedding for query.
+    //
+    // Accept either an AIClient, whose embed() returns one row per input
+    // (number[][]), or an EmbeddingHelper, whose embed() already unwraps a
+    // single string to number[]. This indexed element 0 unconditionally, so
+    // passing the EmbeddingHelper -- the companion class in this same module,
+    // and the obvious thing to reach for -- produced a scalar, which Vectorize
+    // rejects, with nothing in the chain to say why.
     const embeddings = await this.ai.embed(query);
-    const queryVector = embeddings[0];
+    const queryVector = Array.isArray(embeddings[0]) ? embeddings[0] : embeddings;
     
     // Query vector store
     const results = await this.store.query(queryVector, {

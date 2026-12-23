@@ -107,15 +107,35 @@ export class EventTracker {
   }
 
   /**
-   * Track an error
+   * Track an error.
+   *
+   * Tolerates being handed an Error instead of (type, message), which is the
+   * natural mistake at a call site -- `tracker.error(err)` -- and used to throw
+   * `Cannot read properties of undefined (reading 'slice')`. This runs inside
+   * catch blocks, where throwing replaces the error being reported with a
+   * confusing one from the reporter, so it degrades instead.
+   *
+   * @param {string|Error} errorType - error class or name, or an Error
+   * @param {string} [message] - error message; taken from the Error if omitted
+   * @param {Object} [properties] - userId, stack, path
    */
   error(errorType, message, properties = {}) {
+    if (errorType instanceof Error) {
+      // The second argument may be the properties bag -- error(err, { userId })
+      // -- or a message that overrides the Error's own. Spreading it blind put
+      // a string's character indices into the bag.
+      const bag = message !== null && typeof message === 'object' ? message : properties;
+      properties = { stack: errorType.stack, ...bag };
+      message = typeof message === 'string' ? message : errorType.message;
+      errorType = errorType.name || 'Error';
+    }
+    const text = typeof message === 'string' ? message : String(message ?? '');
     this.writer.write({
       indexes: [properties.userId || this.defaultIndex],
       blobs: [
         'error',
-        errorType,
-        message.slice(0, 1024),
+        String(errorType ?? 'Error'),
+        text.slice(0, 1024),
         properties.stack?.slice(0, 1024) || '',
         properties.path || ''
       ],

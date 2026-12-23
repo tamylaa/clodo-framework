@@ -24,8 +24,31 @@ export class UpstashRedis {
     this.token = token;
   }
 
+  /**
+   * Run a single command over Upstash's REST API.
+   *
+   * Arguments are percent-encoded. They used to be interpolated raw, so any
+   * value containing a path separator was split into extra path segments and
+   * Upstash received a different command than the caller wrote:
+   *
+   *   set('page', 'https://example.com/a/b')
+   *     -> /set/page/https://example.com/a/b   (six arguments, not two)
+   *   get('a?b')
+   *     -> /get/a?b                            (key truncated to 'a')
+   *
+   * UpstashCache pushes JSON.stringify output through here, so caching any
+   * object holding a URL or a path corrupted it, and the trailing EX/<ttl>
+   * landed in the wrong argument position. A space made the URL invalid
+   * outright. Values round-trip now.
+   *
+   * @param {string} command - Redis command, used as the path segment
+   * @param {...*} args - command arguments, each encoded
+   * @returns {Promise<*>} the `result` field of the response
+   */
   async execute(command, ...args) {
-    const response = await fetch(`${this.url}/${command}/${args.join('/')}`, {
+    const path = args.map((arg) => encodeURIComponent(String(arg))).join('/');
+    const url = path.length > 0 ? `${this.url}/${command}/${path}` : `${this.url}/${command}`;
+    const response = await fetch(url, {
       headers: {
         Authorization: `Bearer ${this.token}`
       }
