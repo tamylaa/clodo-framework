@@ -1,5 +1,8 @@
 import { schemaManager } from '../schema/SchemaManager.js';
 
+/** Option keys findAll() understands; anything else is an error, not a no-op. */
+const FIND_ALL_OPTIONS = ['limit', 'offset', 'orderBy', 'where'];
+
 /**
  * Generic Data Service
  * Provides CRUD operations for any configured data model
@@ -380,6 +383,32 @@ export class GenericDataService {
   }
 
   /**
+   * Reject option keys findAll does not understand.
+   *
+   * An unrecognised key was dropped silently, so findAll({ filters: { userId } })
+   * -- a plausible guess, since find(), count() and paginate() all take their
+   * criteria positionally while this one takes { where } -- ran with no WHERE
+   * clause and returned every row in the table. In a multi-tenant service that
+   * is other tenants' data. This class already refuses an undeclared *column*
+   * rather than quoting it; an undeclared *option* gets the same treatment.
+   *
+   * @param {Object} options - the bag passed to findAll
+   * @throws {Error} on any key outside FIND_ALL_OPTIONS
+   */
+  _assertKnownOptions(options) {
+    const unknown = Object.keys(options).filter((key) => !FIND_ALL_OPTIONS.includes(key));
+    if (unknown.length === 0) return;
+
+    const hint = unknown.some((key) => /^(filters?|criteria)$/.test(key))
+      ? ' Filter criteria go in `where`.'
+      : '';
+    throw new Error(
+      `findAll: unknown option(s) ${unknown.map((k) => `'${k}'`).join(', ')}. ` +
+      `Known options: ${FIND_ALL_OPTIONS.join(', ')}.${hint}`
+    );
+  }
+
+  /**
    * Find all records with pagination and security limits
    * @param {Object} options - Query options
    * @param {number} options.limit - Maximum records to return (default: configured default, max: configured max)
@@ -389,6 +418,8 @@ export class GenericDataService {
    * @returns {Promise<Object>} Paginated result with data, total, limit, offset
    */
   async findAll(options = {}) {
+    this._assertKnownOptions(options);
+
     // Apply security limits
     const requestedLimit = options.limit !== undefined ? options.limit : this.securityConfig.defaultQueryLimit;
 

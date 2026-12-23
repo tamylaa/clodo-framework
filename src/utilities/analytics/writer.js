@@ -64,8 +64,19 @@ export class AnalyticsWriter {
  * High-level event tracker
  */
 export class EventTracker {
+  /**
+   * @param {AnalyticsEngineDataset|AnalyticsWriter} dataset - the binding, or a
+   *   writer already wrapping it
+   * @param {Object} [options]
+   * @param {string} [options.defaultIndex] - index used when none is given
+   * @param {boolean} [options.includeTimestamp=true] - emit Date.now() as a double
+   */
   constructor(dataset, options = {}) {
-    this.writer = new AnalyticsWriter(dataset);
+    // Accept a writer as well as the raw binding. Wrapping a writer in another
+    // writer constructed fine and then threw "this.dataset.writeDataPoint is
+    // not a function" at the first write -- which for EventTracker.error()
+    // means throwing from inside a catch block.
+    this.writer = dataset instanceof AnalyticsWriter ? dataset : new AnalyticsWriter(dataset);
     this.defaultIndex = options.defaultIndex || '';
     this.includeTimestamp = options.includeTimestamp !== false;
   }
@@ -189,8 +200,18 @@ export class EventTracker {
  * Metrics collector for performance monitoring
  */
 export class MetricsCollector {
+  /**
+   * @param {AnalyticsEngineDataset|AnalyticsWriter} dataset - the binding, or a
+   *   writer already wrapping it
+   * @param {Object} [options]
+   * @param {string} [options.serviceName='worker'] - name recorded on each metric
+   */
   constructor(dataset, options = {}) {
-    this.writer = new AnalyticsWriter(dataset);
+    // Accept a writer as well as the raw binding. Wrapping a writer in another
+    // writer constructed fine and then threw "this.dataset.writeDataPoint is
+    // not a function" at the first write -- which for EventTracker.error()
+    // means throwing from inside a catch block.
+    this.writer = dataset instanceof AnalyticsWriter ? dataset : new AnalyticsWriter(dataset);
     this.serviceName = options.serviceName || 'worker';
     this.buffer = [];
     this.flushInterval = options.flushInterval || 1000;

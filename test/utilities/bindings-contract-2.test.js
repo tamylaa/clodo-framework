@@ -576,6 +576,24 @@ describe('EventTracker', () => {
     expect(points[1].blobs[2]).toBe('while saving');
   });
 
+  test('accepts an AnalyticsWriter as well as the raw binding', async () => {
+    const { EventTracker, AnalyticsWriter, MetricsCollector } =
+      await import('../../src/utilities/analytics/writer.js');
+    const seen = [];
+    const writer = new AnalyticsWriter({ writeDataPoint: (p) => seen.push(p) });
+
+    // Wrapping a writer in another writer used to construct fine and then throw
+    // "this.dataset.writeDataPoint is not a function" at the first write.
+    expect(() => new EventTracker(writer).pageView('/x')).not.toThrow();
+    // MetricsCollector buffers until maxBufferSize, so counter() alone writes
+    // nothing; flush() is what reaches the binding.
+    const metrics = new MetricsCollector(writer, { serviceName: 'probe' });
+    metrics.counter('hits');
+    expect(() => metrics.flush()).not.toThrow();
+    expect(seen).toHaveLength(2);
+    expect(seen[1].indexes).toEqual(['probe']);
+  });
+
   test('error() degrades rather than throwing on nothing at all', () => {
     expect(() => tracker.error()).not.toThrow();
     expect(() => tracker.error('X')).not.toThrow();

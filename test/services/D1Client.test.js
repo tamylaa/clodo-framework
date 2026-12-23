@@ -189,6 +189,34 @@ describe('GenericDataService over D1Client', () => {
     }
   });
 
+  test('refuses an option key it does not understand, rather than dropping it', async () => {
+    // findAll({ filters: ... }) used to run with no WHERE clause and return the
+    // whole table -- the plausible guess, since find(), count() and paginate()
+    // take their criteria positionally while findAll takes { where }. Silently
+    // returning every row is the data-exposure version of this class's
+    // undeclared-column hazard, so it is refused the same way.
+    schemaManager.registerModel('sprockets', {
+      tableName: 'sprockets',
+      columns: { id: { type: 'text', primaryKey: true }, owner: { type: 'text' } }
+    });
+    const db = mockD1();
+    try {
+      const sprockets = new GenericDataService(new D1Client(db), 'sprockets');
+      await expect(
+        sprockets.findAll({ filters: { owner: 'tenant-a' } })
+      ).rejects.toThrow(/unknown option\(s\) 'filters'.*Filter criteria go in `where`/s);
+      expect(db.calls).toHaveLength(0);
+
+      await expect(sprockets.findAll({ limit: 5, typo: 1 })).rejects.toThrow(/'typo'/);
+      // The documented keys still pass.
+      await sprockets.findAll({ where: { owner: 'tenant-a' }, limit: 5, offset: 0 });
+      expect(db.calls[0].sql).toBe('SELECT * FROM sprockets WHERE owner = ? LIMIT ? OFFSET ?');
+    } finally {
+      schemaManager.clearSchemaCache('sprockets');
+      schemaManager.getAllModels().delete('sprockets');
+    }
+  });
+
   test('still refuses an undeclared column through the adapter', async () => {
     schemaManager.registerModel('gadgets', {
       tableName: 'gadgets',
