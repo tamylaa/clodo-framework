@@ -214,9 +214,12 @@ This package is that code extracted and gated — new packaging, not new code.
 - 11 binding families, 68 modules, zero dependencies.
 - Every entry point bundles for `--platform=browser --conditions=worker`,
   verified on each build.
-- 49 contract tests drive each family against mocks of the binding it wraps.
-  Writing them, and installing the packaged tarball into a fresh project, found
-  four real bugs — all fixed:
+- 87 contract tests drive each family against mocks of the binding it wraps.
+  Writing them, and driving the packaged tarball from a consumer Worker, found
+  eight defects. All are fixed; each fix was verified by planting its failure.
+
+  Wrong on the documented path:
+
   - `setMany` silently wrote a single key named `"0"` when handed an array.
   - `chunkText` never terminated when `overlap >= chunkSize`, burning a
     Worker's CPU until the runtime killed the request.
@@ -224,12 +227,31 @@ This package is that code extracted and gated — new packaging, not new code.
     package implemented and nothing documented, so every D1 query threw.
   - importing the schema module registered five tables from one application
     into every consumer's registry.
+  - `UpstashRedis` interpolated command arguments into the REST URL path
+    unencoded, so any value holding `/`, `?` or a space became extra
+    arguments: caching an object containing a URL corrupted it and left the
+    `EX <ttl>` in the wrong position.
+
+  Silently wrong rather than loud, which is worse:
+
+  - `findAll()` dropped any option key it did not recognise, so
+    `findAll({ filters: { tenantId } })` — a fair guess, since the sibling
+    methods take criteria positionally — ran with no `WHERE` clause and
+    returned every row. It is an error now.
+  - `VectorSearch` indexed element 0 of whatever its embedding source
+    returned, so handing it `EmbeddingHelper` (the companion class in the
+    same module) produced a scalar that Vectorize rejects. It accepts either.
+  - `EventTracker` and `MetricsCollector` re-wrapped an `AnalyticsWriter`,
+    constructing fine and then throwing at the first write — which for
+    `error()` means throwing from inside a catch block.
+
 - Versioned `0.x` because this packaging is new and the surface may still move.
   The code is older than the version number suggests; the shape is not.
 
-Things that are not done, stated plainly: coverage is one meaningful path per
-family rather than exhaustive, and `UpstashRedis` is untested against a live
-Upstash instance.
+Things that are not done, stated plainly: the contract tests cover each
+family's meaningful paths against mocks, not exhaustively, and nothing here has
+been run against live Upstash, Vectorize or Workers AI endpoints — the AI and
+Upstash tests assert on the request that would be sent.
 
 ## Relationship to @tamyla/clodo-framework
 
