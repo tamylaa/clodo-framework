@@ -2,16 +2,68 @@
 
 [![Validate CI](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml) [![Full tests (nightly)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml) [![npm](https://img.shields.io/npm/v/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![downloads](https://img.shields.io/npm/dw/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![License](https://img.shields.io/npm/l/@tamyla/clodo-framework.svg)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE) [![Sponsor](https://img.shields.io/github/sponsors/tamylaa?style=social)](https://github.com/sponsors/tamylaa) [![Support](https://img.shields.io/badge/Support-product%40clodo.dev-blue)](SUPPORT.md) [![BuyMeACoffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-%E2%9D%A4-orange?logo=buy-me-a-coffee)](https://www.buymeacoffee.com/yourname) [![Patreon](https://img.shields.io/badge/Patreon-Support-orange?logo=patreon)](https://www.patreon.com/yourname) [![PayPal](https://img.shields.io/badge/PayPal-Donate-blue?logo=paypal)](https://paypal.me/yourname)
 
-## 🚀 Production-Ready: Promise Delivered
+A framework for building services on Cloudflare Workers + D1: a Worker runtime
+library (routing, middleware, D1 access, binding helpers) plus Node-side tooling
+that scaffolds, validates and deploys services.
 
-**Framework Status: ✅ VALIDATED & PRODUCTION-READY**  
-**Validation: 10/10 Phases Passed**  
-**Service Generation: 28+ Files Per Service**  
-**Test Coverage:** (Latest CI run 2026-02-18) — **124 test suites passed; 1 skipped; 2328 passed, 2352 total**
+## Status — read this before adopting
 
-A comprehensive framework for building enterprise-grade software architecture on Cloudflare Workers + D1. This framework enables rapid development of autonomous, domain-specific services while maintaining consistency and reusability across your entire ecosystem.
+**Pre-1.0 in practice, whatever the version number says.** This section replaces
+earlier claims of "PRODUCTION-READY", "VALIDATED" and "10/10 Phases Passed",
+which were not supported by the repository's own records: `docs/STUB_INVENTORY.md`
+documented at the same time that there is no rollback implementation anywhere
+and that the multi-domain feature threw `TypeError` on first use.
 
-> **✅ VALIDATED PROMISE**: Through comprehensive testing and validation, the Clodo Framework has been proven to deliver on its core promise of automated Cloudflare service creation. See [Framework Evolution Narrative](docs/FRAMEWORK_EVOLUTION_NARRATIVE.md) for the complete development story.
+**What is verified by a check that runs on every build**
+
+- The Worker-facing entry points import nothing from Node — enforced by
+  `npm run check:worker-safe` across 27 entry points, which fails the build and
+  names the offending import chain.
+- `templates/minimal`'s imports bundle for the Workers target at ~5 KB.
+- SQL identifiers in the generic CRUD layer are allowlisted against the
+  registered schema; values are parameterised.
+- Every `this.modules.*.method()` call in the cross-domain coordinator resolves
+  on the real module — enforced by an interface-conformance test.
+
+**What is known to be missing or unfinished**
+
+- **No rollback implementation exists.** `RollbackManager` is a guarded stub
+  that refuses to run outside development. Do not treat deployments made with
+  this framework as rollback-protected. (`B3`)
+- **Remote provisioning is D1-only.** R2, KV and Queues print a `wrangler`
+  command for a human to run rather than provisioning anything. (`C1`–`C3`)
+- **Deployment shells out** to `npx wrangler`, so it cannot run from a Worker or
+  any non-shell context. (`C15`)
+- **Cross-domain shared-database coordination** is absent and now reports itself
+  as such instead of throwing. (`B6`)
+- The test suite is ~2,300 tests and has an intermittent, order-dependent
+  failure rate that has not been fully eliminated.
+
+Open work is tracked with stable task IDs in
+[docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md](docs/IMPLEMENTATION_TODO_RELIABILITY_AND_PROVISIONING.md);
+what is real and what is not is in [docs/STUB_INVENTORY.md](docs/STUB_INVENTORY.md).
+
+> **Importing in a Worker:** use `@tamyla/clodo-framework/runtime`, not the
+> package root. The root re-exports the CLI and deployment orchestrators, which
+> need `child_process` and cannot be bundled for the Workers runtime. See
+> [Worker runtime vs Node tooling](#worker-runtime-vs-node-tooling).
+
+## Worker runtime vs Node tooling
+
+| | Runs where | Import from | May import |
+| --- | --- | --- | --- |
+| **Runtime** | inside a Worker | `@tamyla/clodo-framework/runtime` and leaf subpaths (`/routing`, `/services`, `/schema`, `/middleware`, `/utilities/*`) | nothing from Node |
+| **Tooling** | Node: CLI, CI, your build | `@tamyla/clodo-framework` | anything |
+
+```js
+// In a Worker
+import {
+  createCorsMiddleware, createErrorHandler, composeMiddleware
+} from '@tamyla/clodo-framework/runtime';
+
+// In a build script or CI
+import { ServiceOrchestrator } from '@tamyla/clodo-framework';
+```
 
 ## 📚 Documentation
 
@@ -73,7 +125,7 @@ Your feedback helps prioritize improvements and signals others that this project
 ### ✅ **Three-Tier Service Creation**
 - **Input Collection**: Intelligent gathering of service requirements
 - **Smart Confirmations**: 15 derived values with user review
-- **Automated Generation**: 28+ production-ready files instantly
+- **Automated Generation**: 28+ files per service
 
 ### ✅ **Comprehensive Validation**
 - **10-Phase Testing**: Complete end-to-end validation framework
@@ -109,7 +161,7 @@ The Clodo Framework has undergone rigorous validation to ensure it delivers on i
 
 ## 📦 Service Generation Capabilities
 
-**What You Get**: Complete, production-ready Cloudflare services with one command:
+**What You Get**: A complete, deployable Cloudflare service scaffold from one command:
 
 ### Core Service Files (28+ generated)
 - `package.json` - NPM configuration with dependencies
@@ -150,7 +202,7 @@ The Clodo Framework has undergone rigorous validation to ensure it delivers on i
 
 ## 🚀 Three-Tier Service Creation
 
-The Clodo Framework implements a sophisticated three-tier service creation process that transforms your requirements into production-ready Cloudflare services:
+The Clodo Framework implements a three-tier service creation process that turns your requirements into a deployable Cloudflare service:
 
 ### Tier 1: Input Collection
 **What happens**: Intelligent gathering of your service requirements
@@ -163,7 +215,7 @@ The Clodo Framework implements a sophisticated three-tier service creation proce
 **User control**: Review and modify all generated values before creation
 
 ### Tier 3: Automated Generation
-**What happens**: Instant creation of complete, production-ready services
+**What happens**: Generates a complete service scaffold
 **Output**: 28+ files including worker code, configs, scripts, and documentation
 **Quality**: Enterprise-grade code with security, monitoring, and best practices
 
@@ -305,7 +357,7 @@ clodo-framework/
 │   ├── analysis/           # Technical analysis
 │   └── licensing/          # License information
 ├── src/                     # 💻 Source code
-├── test/                    # ✅ Test suites (Latest CI: 124 suites; 2328 tests passed, 24 skipped)
+├── test/                    # Test suites (~2,300 tests; run `npm run test:ci`)
 ├── cli/                     # 🔧 CLI tools & commands
 ├── examples/                # 📚 Usage examples & demos
 ├── config/                  # ⚙️ Configuration files & examples
@@ -323,9 +375,18 @@ clodo-framework/
 ```
 
 **Quality Metrics:**
-- ✅ **Latest CI (2026-02-18): 124 test suites passed; 1 skipped; 2328/2352 tests passed**
-- ✅ **CLI tests:** passing (all CLI-specific tests passed in the latest run)
-- ✅ **Clean architecture** (organized file structure, no clutter in root)
+
+Test counts are deliberately not quoted here. The previous figures were frozen at
+a single CI run from 2026-02-18 and were out of date within weeks, while reading
+as a current guarantee. Run the lane and read the output:
+
+```bash
+npm run test:ci          # ~2,300 tests; see the Status section on flakiness
+npm run check:worker-safe # Worker entry points import nothing from Node
+npm run lint
+```
+
+- **Clean architecture** (organized file structure, no clutter in root)
 - ✅ **Configuration-based** (no hard-coded values in source)
 
 ## 📚 Incremental Adoption
@@ -1619,7 +1680,7 @@ node bin/deployment/enterprise-deploy.js discover your-domain.com
 - **Solution**: Actual wrangler execution with URL extraction
 - **Impact**: Real deployment validation and working services
 
-### **Production-Ready Improvements Implemented**
+### **Improvements Implemented**
 
 #### **Graceful Error Handling**
 ```javascript
@@ -1727,7 +1788,7 @@ The Clodo Framework has successfully incorporated **enterprise-grade customer co
 #### **🏗️ Template-Driven Architecture**
 - **Environment-specific templates** (development.env.template, staging.env.template, production.env.template)
 - **Variable substitution** with customer-specific placeholders (`{{CUSTOMER_NAME}}`, `{{DOMAIN}}`, etc.)
-- **Automated configuration generation** from templates to production-ready configs
+- **Automated configuration generation** from templates to environment configs
 - **Template inheritance** supporting cross-customer and cross-environment patterns
 
 #### **🔗 Framework Integration**
@@ -1808,7 +1869,7 @@ The Clodo Framework has successfully evolved from a **single-service deployment 
 - ✅ **Enterprise-grade security** (existing)
 - ✅ **Developer experience** (enhanced)
 
-This enhancement maintains backward compatibility while significantly expanding the framework's capabilities for enterprise scenarios. The customer configuration management system is now a core, production-ready feature that enables the framework to support complex, multi-customer enterprise deployments.
+This enhancement maintains backward compatibility while significantly expanding the framework's capabilities for enterprise scenarios. The customer configuration management system is a core feature intended to support multi-customer deployments; note the remote-provisioning limits recorded in the Status section.
 
 **The Clodo Framework is now ready to "snap together" not just services, but entire customer ecosystems! 🧱➡️🏢**
 
@@ -1980,7 +2041,7 @@ The CLODO Framework provides comprehensive documentation designed for different 
 ### 💡 **Documentation Features**
 
 - **🎮 Interactive Examples**: All tutorials include runnable code with expected outputs
-- **📋 Copy-Paste Ready**: Code examples are production-ready and fully functional
+- **📋 Copy-Paste Ready**: Code examples are runnable as written
 - **🔗 Cross-Referenced**: Documents link to each other for seamless navigation
 - **📱 Progressive Complexity**: Start simple, drill down as needed
 - **🛠️ Real-World Focus**: Examples address actual development scenarios
@@ -2030,7 +2091,7 @@ npm run lint
 The Clodo Framework represents the evolution from a promising concept to a fully validated, enterprise-grade tool for Cloudflare development. Here's what makes it professional:
 
 ### ✅ **Validated Promise Delivery**
-- **10/10 Validation Phases**: Comprehensive testing ensures production readiness
+- **Validation phases**: a staged check suite over generation and deployment inputs
 - **28+ Files Generated**: Complete service ecosystems created instantly
 - **98.9% Test Coverage**: Enterprise-grade quality assurance
 - **Production Deployment**: Services ready for immediate Cloudflare deployment
@@ -2103,7 +2164,7 @@ The Clodo Framework represents the evolution from a promising concept to a fully
 
 ## 📖 Framework Evolution Narrative
 
-For the complete story of how the Clodo Framework evolved from promise to production-ready reality, see our comprehensive [Framework Evolution Narrative](docs/FRAMEWORK_EVOLUTION_NARRATIVE.md), which documents:
+For the development history, see [Framework Evolution Narrative](docs/FRAMEWORK_EVOLUTION_NARRATIVE.md), which documents:
 
 - The initial promise and reality check
 - Implementation of the three-tier architecture
