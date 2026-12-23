@@ -439,7 +439,7 @@ audit record is not.
   **Acceptance:** each lane documents its prerequisites; a missing optional dep skips with a
   reason instead of failing.
 
-- [ ] **E4** — Remove global `forceExit` and add a required lane running `--detectOpenHandles`.
+- [x] **E4** — Remove global `forceExit` and add a required lane running `--detectOpenHandles`.
   **P1 · M ·** `jest.config.js`, new CI job
   **Acceptance:** at least one required lane passes without force-exit; open handles are fixed,
   not suppressed. Expect this to surface real leaks — land F3 and F4 first.
@@ -660,6 +660,7 @@ Recorded so they are not silently re-added:
 | 2026-09-02 | 1 | A1–A9, B1, B2, B8, E1; B4 partial | Wave 1 complete. Details in §15. |
 | 2026-09-02 | 2 | D1, D2, D9, F1, F3, F4 | Reliability primitives shipped. Details in §16. |
 | 2026-09-03 | 2 | E6 | Flakiness root-caused and fixed. Details in §17. |
+| 2026-12-23 | 2/3 | E4, B6 (partial); new: W1, W2, S1 | Worker-bundle defect found and fixed; SQL identifier allowlisting; coordinator interface conformance. Details in §18. |
 
 ---
 
@@ -852,3 +853,172 @@ until the config starts mattering.**
 **E4** (remove global `forceExit`, add `--detectOpenHandles` on one required lane).
 E6 removed the fixture-driven instability; E4 exposes whatever open handles remain,
 which is the other half of why `forceExit: true` was needed at all.
+
+---
+
+## 18. Session Report (2026-12-23)
+
+Entered intending E4 and the rest of Wave 2. A code-level audit found a defect
+that outranked the whole backlog, so the order changed.
+
+### Finding 7 — the package could not be bundled for the runtime it targets
+
+`esbuild --platform=browser --conditions=worker` against the package root:
+
+```
+Could not resolve "child_process"   orchestration/multi-domain-orchestrator.js:18
+Could not resolve "util" / "path"   (same file)
+Could not resolve "fs"              config/customers.js:1
+```
+
+The root entry re-exports the CLI, the generators and the deployment
+orchestrators alongside the runtime, reaching 161 modules. `child_process` has
+no polyfill in Workers even with `nodejs_compat`. **All seven shipped templates
+imported their middleware from that root entry**, as did the code emitted by
+`ServiceMiddlewareGenerator`, `WorkerIndexGenerator` and
+`DomainsConfigGenerator`.
+
+So every generated service failed to build, for the entire life of the package.
+No issue was ever filed, which is consistent with nobody getting that far.
+
+A single `readFileSync` in `FrameworkInfo.getVersion()` — searching for the
+consuming service's `package.json` — was the sole contaminant of the
+`./worker` subpath. One file.
+
+Fixed in `[W1]`: new `./runtime` entry exporting only the verified-clean subset;
+version moved to a generated constant (`src/version/version.js`, synced by
+`prebuild`, verified by `check:version`); templates and generators repointed;
+`PackageJsonGenerator`'s hardcoded `'^3.0.15'` dependency pin — while the
+framework shipped 4.x — derived from the constant.
+
+New gate `check:worker-safe` walks the import graph from 27 Worker entry points
+and fails on any Node builtin, naming the chain. Verified to exit 1 against the
+known-bad root entry.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| `templates/minimal` imports, Workers target | unbundleable | 5.2 KB |
+| runtime + AI utilities, Workers target | unbundleable | 113 KB |
+| Root entry import | 1393 ms, 3 lines to stdout | 480 ms, silent |
+| `/runtime` entry import | n/a | 74 ms |
+| Exports validated | 44 | 46 |
+
+### Finding 8 — work at import time
+
+`export const frameworkConfig = new FrameworkConfig()` ran at module scope in
+**both** `src/utils/` and `lib/shared/utils/`. Importing the package therefore
+searched the filesystem, read and parsed a config file, validated the
+environment, wrote to stdout, and on a validation error would throw before the
+importer's first statement. That 1,393 ms alone exceeds the Workers startup
+budget. Replaced with a lazy `Proxy` preserving the published API.
+
+### Finding 9 — SQL identifiers were interpolated, and the tests said that was correct
+
+Values were parameterised throughout. Identifiers were not:
+
+| Site | Interpolated |
+| --- | --- |
+| `GenericDataService.findAll` | `where` key; `orderBy` field **and** direction |
+| `GenericDataService.count` / `.paginate` | `where` key |
+| `SchemaManager.generateSQL` (read) | `where` key; `SELECT ${fields}` |
+
+`GenericRouteHandler._parseQueryCriteria` turns *arbitrary URL query-parameter
+names* into criteria keys, and `EnhancedRouter:49` mounts that handler for every
+registered model — so the column position was attacker-controlled over HTTP for
+anyone following the router documentation. `.toUpperCase()` was the only
+treatment the sort direction received. `Object.keys(schema.columns)` was already
+in scope at each site and never consulted.
+
+**Why it survived:** `test/services/GenericDataService.test.js` asserted
+`stringContaining('WHERE status = ? AND age = ?')` — for a column the test schema
+does not declare. The suite encoded the vulnerable behaviour as the expected
+behaviour, so fixing it required changing tests, and the area looked covered.
+
+Fixed in `[S1]` with an allowlist (reject undeclared columns; quoting would not
+address the point). 20 regression cases added.
+
+### Finding 10 — a documented query feature existed only in the parser
+
+The handler emitted `{ $gt: value }` for `?field_gt=`; `$gt` appeared **once** in
+all of `src/`, on the line that created it. `?age_gt=30` became `WHERE age = ?`
+bound to an object. Implemented properly rather than removed: a frozen operator
+table on the service, matching suffixes on the handler, operand bound, operator
+never taken from input.
+
+### Finding 11 — the cross-domain interface gap is wider than Finding 2 recorded
+
+Four call sites, not two:
+
+| Call | Reality |
+| --- | --- |
+| `productionTester.runProductionTests()` | does not exist anywhere |
+| `productionTester.quickHealthCheck()` | module function, not a method — and the caller read `.failed`, which it never returns |
+| `orchestrator.deployDomain()` | the method is `deploySingleDomain()` |
+| `databaseOrchestrator.coordinateSharedDatabase()` | genuine capability gap |
+
+An earlier estimate of "two method aliases from working" was wrong; one of the
+four is a feature. The first three are fixed; the fourth now calls
+`notImplemented()` so the gap reads as missing rather than as a caller bug.
+
+New `test/orchestration/coordinator-interface-conformance.test.js` parses the
+coordinator for `this.modules.<mod>.<method>(` and asserts each resolves on the
+real module. Static — no account, network or fixtures. Unit tests missed all of
+this because each module was tested alone and the coordinator against fakes that
+implemented whatever it called. Verified by injecting the `deployDomain`
+regression: 1 failed, 10 passed.
+
+### Finding 12 — E6 did not hold, and four fixtures still wrote into the repo
+
+A full `test:ci` run at the start of this session: **6 suites failed, 117
+passed, 515 s** — against the E6 report's "123 passed, 0 failed, ~190 s" and the
+README's "124 suites; 2328/2352". Every failure passed in isolation, including
+`service-orchestrator-programmatic.test.js` asserting `result.success`, which is
+the identical test named in Findings 4 and 5. Fourth sighting of the same defect.
+
+Two causes addressed in `[W2]`:
+
+- **Repo writes.** `generation-engine.test.js`, `service-orchestrator.test.js`,
+  `comprehensive-validation-test.js` and `test-three-tier-process.js` wrote under
+  `__dirname` or `process.cwd()`, bypassing the `mkdtempSync` helper. One run left
+  38 untracked files in the tree; `test-output` was not in `.gitignore`.
+- **Env leakage.** With `maxWorkers: 1` every file shares one process.
+  `wrangler-deployer.test.js` deletes `NODE_ENV` in `beforeEach` *and*
+  `afterEach` and never restores it. Since `isProductionContext()` treats an
+  absent `NODE_ENV` as production, later files silently ran production code
+  paths. `jest.setup.js` now snapshots and restores the environment per test.
+
+A hypothesis that the stub guard caused the `service-orchestrator-programmatic`
+flake was tested with `CLODO_ALLOW_STUBS=false` and **disproved** — that path
+does not reach a guard. The specific trigger is still unidentified; the two
+structural causes above are fixed and the measurement below is the current state.
+
+### Finding 13 — the release gate is honest
+
+Worth recording because the opposite was suspected. `forceExit: true` does not
+swallow exit codes: a deliberately-planted failing test produced `jest exit code
+1`. Workstream A's work holds. (An earlier reading of "exit code 0" on a full run
+was an artifact of piping through `tail`, which returns its own status.)
+
+### Delivered
+
+| Task | Change |
+| --- | --- |
+| **W1** | `./runtime` entry; FrameworkInfo de-contaminated; generated version constant; templates and generators repointed; dependency pin derived; `check:worker-safe` gate; `check:version` gate. |
+| **W2** | Env snapshot/restore in `jest.setup.js`; four fixture call sites migrated; `.gitignore` safety net. |
+| **E4** | `npm run test:handles` lane wired to the existing `jest.openhandles.config.js`. |
+| **S1** | SQL identifier allowlisting in `GenericDataService` and `SchemaManager`; query operators implemented; 20 regression cases. |
+| **B6** (partial) | Three of four coordinator interface mismatches fixed; the fourth guarded; conformance test added. |
+| **F10** | Documented rather than resolved — five middleware names exist twice with incompatible contracts, both tested. Removing either is a 5.0 change. |
+| — | `AGENTS.md`; README Status section replacing unsupported claims; `types/runtime.d.ts`; `.claude/skills/cloudflare-deploy-reliability/`. |
+
+### Still open, unchanged
+
+**B3 — there is still no rollback implementation anywhere.** Unchanged and still
+the largest gap. `C1`–`C14` (provisioning beyond D1), `C15` (de-shelling),
+`D3`–`D8`, `E2`–`E9` excluding E4/E6, `F2`–`F9`, `G1`–`G5`.
+
+### Recommended next
+
+`B3`. Every other reliability claim is downstream of being able to undo a
+deployment, and the gate work in Workstream A is what makes a rollback test
+meaningful.
