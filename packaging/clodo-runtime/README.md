@@ -1,7 +1,6 @@
 # @tamyla/clodo-runtime
 
 [![npm](https://img.shields.io/npm/v/@tamyla/clodo-runtime)](https://www.npmjs.com/package/@tamyla/clodo-runtime)
-[![install size](https://packagephobia.com/badge?p=@tamyla/clodo-runtime)](https://packagephobia.com/result?p=@tamyla/clodo-runtime)
 [![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](https://www.npmjs.com/package/@tamyla/clodo-runtime?activeTab=dependencies)
 [![license](https://img.shields.io/npm/l/@tamyla/clodo-runtime)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE)
 
@@ -145,6 +144,34 @@ key on `env`, and the only contract between the two files.
 Durable Object classes additionally have to be exported from your Worker's
 entry module, and a class that is in `durable_objects.bindings` but missing
 from `migrations` will fail at deploy rather than at runtime.
+
+### What one import costs
+
+"One import per binding" is the thing that keeps a Worker small, so here are
+the figures. Bundled for the Workers target, **unminified**. Minifying
+takes about another 60% off: the four-binding quick look above measures 19.1 kB
+unminified and **7.2 kB minified**, which is what would actually ship.
+
+| Import | | Import | |
+| --- | --- | --- | --- |
+| `/validation/env` | 3.8 kB | `/utilities/cache` | 9.8 kB |
+| `/utilities/queues` | 5.3 kB | `/middleware/factories` | 10.1 kB |
+| `/errors` | 5.4 kB | `/reliability` | 13.6 kB |
+| `/utilities/scheduled` | 5.5 kB | `/middleware` | 13.7 kB |
+| `/utilities/bindings` | 5.5 kB | `/utilities/durable-objects` | 16.5 kB |
+| `/utilities/ai` | 6.6 kB | `/schema` | 17.4 kB |
+| `/utilities/analytics` | 6.8 kB | `/worker` | 36.6 kB |
+| `/utilities/storage` | 7.0 kB | `/services` | 37.8 kB |
+| `/utilities/kv` | 7.2 kB | `/handlers` | 67.7 kB |
+| `/utilities/vectorize` | 7.7 kB | `/routing` | 87.5 kB |
+| `/utilities/email` | 7.9 kB | `/utilities` | 91.7 kB |
+| `/routing/context` | 9.3 kB | `/runtime` | 223.3 kB |
+
+A Worker that only caches things pays 7.2 kB. The convenience barrels at the
+bottom — `/utilities` and `/runtime` — re-export everything, so importing from
+them pulls in all eleven families whether you use them or not. They exist for
+exploration and for migrating code that already imported the framework root.
+**Import from the leaf subpaths in anything you ship.**
 
 ## What's covered
 

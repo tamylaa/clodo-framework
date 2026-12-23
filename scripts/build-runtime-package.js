@@ -47,7 +47,7 @@ const verify = process.argv.includes('--verify');
 
 /** Name and version of the package being produced. */
 const PKG_NAME = '@tamyla/clodo-runtime';
-const PKG_VERSION = '0.1.2';
+const PKG_VERSION = '0.1.3';
 
 const sourcePkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8'));
 
