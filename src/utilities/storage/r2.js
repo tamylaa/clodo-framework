@@ -42,10 +42,10 @@ export class R2Storage {
    * Upload a file to R2
    * @param {string} key - Object key (path)
    * @param {ReadableStream|ArrayBuffer|string|Blob} data - File data
-   * @param {Object} options - Upload options
-   * @param {string} options.contentType - MIME type
-   * @param {Object} options.metadata - Custom metadata
-   * @param {string} options.cacheControl - Cache-Control header
+   * @param {Object} [options] - Upload options
+   * @param {string} [options.contentType] - MIME type
+   * @param {Object} [options.metadata] - Custom metadata
+   * @param {string} [options.cacheControl] - Cache-Control header
    * @returns {Promise<R2Object>}
    */
   async upload(key, data, options = {}) {
@@ -112,10 +112,10 @@ export class R2Storage {
   /**
    * List objects in the bucket
    * @param {string} prefix - Key prefix to filter by
-   * @param {Object} options - List options
-   * @param {number} options.limit - Maximum number of results
-   * @param {string} options.cursor - Pagination cursor
-   * @param {string} options.delimiter - Delimiter for hierarchy
+   * @param {Object} [options] - List options
+   * @param {number} [options.limit] - Maximum number of results
+   * @param {string} [options.cursor] - Pagination cursor
+   * @param {string} [options.delimiter] - Delimiter for hierarchy
    * @returns {Promise<R2Objects>}
    */
   async list(prefix = '', options = {}) {
@@ -191,7 +191,7 @@ export class R2Storage {
    * Get a signed URL info for temporary access
    * Note: R2 doesn't have built-in signed URLs, this returns info for custom implementation
    * @param {string} key - Object key
-   * @param {Object} options - Signing options
+   * @param {Object} [options] - Signing options
    * @returns {Object} URL info object
    */
   createSignedUrlInfo(key, options = {}) {
@@ -218,7 +218,7 @@ export class R2Storage {
  * Handle file upload from multipart form data
  * @param {Request} request - Incoming request
  * @param {R2Storage} storage - R2Storage instance
- * @param {Object} options - Upload options
+ * @param {Object} [options] - Upload options
  * @returns {Promise<Object>} Upload result
  */
 export async function handleFileUpload(request, storage, options = {}) {

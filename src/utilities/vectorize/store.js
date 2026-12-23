@@ -66,11 +66,11 @@ export class VectorStore {
   /**
    * Query for similar vectors
    * @param {number[]} vector - Query vector
-   * @param {Object} options - Query options
-   * @param {number} options.topK - Number of results (default: 10)
-   * @param {Object} options.filter - Metadata filter
-   * @param {boolean} options.returnValues - Include vector values in response
-   * @param {boolean} options.returnMetadata - Include metadata in response
+   * @param {Object} [options] - Query options
+   * @param {number} [options.topK] - Number of results (default: 10)
+   * @param {Object} [options.filter] - Metadata filter
+   * @param {boolean} [options.returnValues] - Include vector values in response
+   * @param {boolean} [options.returnMetadata] - Include metadata in response
    * @returns {Promise<{matches: Array}>}
    */
   async query(vector, options = {}) {
@@ -125,7 +125,7 @@ export class VectorSearch {
   /**
    * Search with natural language query
    * @param {string} query - Search query
-   * @param {Object} options - Search options
+   * @param {Object} [options] - Search options
    * @returns {Promise<Array>}
    */
   async search(query, options = {}) {
@@ -190,7 +190,7 @@ export class VectorSearch {
   /**
    * Find similar documents
    * @param {string} documentId - Source document ID
-   * @param {Object} options - Search options
+   * @param {Object} [options] - Search options
    */
   async findSimilar(documentId, options = {}) {
     const [doc] = await this.store.getByIds([documentId]);
@@ -277,7 +277,7 @@ export class EmbeddingHelper {
    * Embed long document with chunking
    * @param {string} documentId - Document ID
    * @param {string} text - Document text
-   * @param {Object} options - Options
+   * @param {Object} [options] - Options
    */
   async embedDocument(documentId, text, options = {}) {
     const chunks = this.chunkText(text, options);

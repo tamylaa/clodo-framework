@@ -60,8 +60,8 @@ export class KVStorage {
   /**
    * Get a value from KV
    * @param {string} key - Key to retrieve
-   * @param {Object} options - Get options
-   * @param {string} options.type - Return type: 'text', 'json', 'arrayBuffer', 'stream'
+   * @param {Object} [options] - Get options
+   * @param {string} [options.type] - Return type: 'text', 'json', 'arrayBuffer', 'stream'
    * @returns {Promise<*>}
    */
   async get(key, options = {}) {
@@ -72,7 +72,7 @@ export class KVStorage {
   /**
    * Get value with metadata
    * @param {string} key - Key to retrieve
-   * @param {Object} options - Get options
+   * @param {Object} [options] - Get options
    * @returns {Promise<{value: *, metadata: Object}>}
    */
   async getWithMetadata(key, options = {}) {
@@ -84,10 +84,10 @@ export class KVStorage {
    * Set a value in KV
    * @param {string} key - Key to set
    * @param {*} value - Value to store (objects will be JSON serialized)
-   * @param {Object} options - Put options
-   * @param {number} options.expirationTtl - TTL in seconds
-   * @param {number} options.expiration - Unix timestamp for expiration
-   * @param {Object} options.metadata - Custom metadata
+   * @param {Object} [options] - Put options
+   * @param {number} [options.expirationTtl] - TTL in seconds
+   * @param {number} [options.expiration] - Unix timestamp for expiration
+   * @param {Object} [options.metadata] - Custom metadata
    * @returns {Promise<void>}
    */
   async set(key, value, options = {}) {
@@ -112,10 +112,10 @@ export class KVStorage {
 
   /**
    * List keys in KV
-   * @param {Object} options - List options
-   * @param {string} options.prefix - Key prefix to filter by
-   * @param {number} options.limit - Maximum keys to return
-   * @param {string} options.cursor - Pagination cursor
+   * @param {Object} [options] - List options
+   * @param {string} [options.prefix] - Key prefix to filter by
+   * @param {number} [options.limit] - Maximum keys to return
+   * @param {string} [options.cursor] - Pagination cursor
    * @returns {Promise<{keys: Array, list_complete: boolean, cursor: string}>}
    */
   async list(options = {}) {
@@ -182,7 +182,7 @@ export class KVStorage {
    * the whole wrapper, with no error. Round-tripping now works.
    *
    * @param {Object<string, *>|Map<string, *>|Array<[string, *]>|Array<{key: string, value: *}>} entries
-   * @param {Object} options - Put options (applied to all)
+   * @param {Object} [options] - Put options (applied to all)
    * @returns {Promise<void>}
    */
   async setMany(entries, options = {}) {

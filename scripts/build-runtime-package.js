@@ -29,7 +29,8 @@
  */
 
 import {
-  readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, copyFileSync
+  readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, copyFileSync,
+  readdirSync, statSync
 } from 'fs';
 import { resolve, dirname, join, relative } from 'path';
 import { fileURLToPath } from 'url';
@@ -49,6 +50,23 @@ const PKG_NAME = '@tamyla/clodo-runtime';
 const PKG_VERSION = '0.1.0';
 
 const sourcePkg = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8'));
+
+/** Filled in by build(), reported at the end. */
+const buildStats = { typed: 0, declarations: 0 };
+
+/**
+ * @param {string} dir
+ * @returns {string[]} every .d.ts file under dir, recursively
+ */
+function walkDeclarations(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...walkDeclarations(full));
+    else if (entry.endsWith('.d.ts')) out.push(full);
+  }
+  return out;
+}
 
 // ────────────────────────────────────────────────────────── graph walker ──
 
@@ -206,12 +224,31 @@ function build() {
     bytes += readFileSync(files[i]).length;
   }
 
-  // types/
+  // types/ — the hand-written runtime declarations plus the ones generated
+  // from JSDoc by `npm run build:types` (tsconfig.types.json).
   mkdirSync(resolve(outRoot, 'types'), { recursive: true });
   copyFileSync(
     resolve(repoRoot, 'types', 'runtime.d.ts'),
     resolve(outRoot, 'types', 'runtime.d.ts')
   );
+
+  const generatedRoot = resolve(repoRoot, 'types', 'generated');
+  if (!existsSync(generatedRoot)) {
+    console.error(
+      'build-runtime-package: types/generated is missing. Run `npm run build:types`\n' +
+      '                       first, or `npm run build:runtime`, which does both.'
+    );
+    process.exit(1);
+  }
+  let declarations = 0;
+  for (const file of walkDeclarations(generatedRoot)) {
+    const rel = relative(generatedRoot, file).replace(/\\/g, '/');
+    const dest = resolve(outRoot, 'types', 'generated', rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(file, dest);
+    declarations++;
+  }
+
   copyFileSync(resolve(repoRoot, 'LICENSE'), resolve(outRoot, 'LICENSE'));
   copyFileSync(
     resolve(repoRoot, 'packaging', 'clodo-runtime', 'README.md'),
@@ -220,15 +257,45 @@ function build() {
 
   // package.json
   const exportsMap = {};
+  const untyped = [];
+  let typed = 0;
   for (const [subpath, target] of subpaths) {
-    // './runtime' carries the hand-written declarations; the rest resolve as
-    // `any` until declarations are generated from the JSDoc already in src/.
-    exportsMap[subpath] = subpath === './runtime'
-      ? { types: './types/runtime.d.ts', default: `./${target}` }
-      : `./${target}`;
+    // './runtime' keeps the hand-written declarations: they carry the
+    // middleware lifecycle, the generic GenericDataService<T> and the query
+    // operators, which JSDoc cannot express as precisely. Every leaf subpath
+    // resolves to its generated declaration.
+    if (subpath === './runtime') {
+      exportsMap[subpath] = { types: './types/runtime.d.ts', default: `./${target}` };
+      typed++;
+      continue;
+    }
+    const dts = './types/generated/' + target.replace(/^dist\//, '').replace(/\.js$/, '.d.ts');
+    if (existsSync(resolve(outRoot, dts))) {
+      exportsMap[subpath] = { types: dts, default: `./${target}` };
+      typed++;
+    } else {
+      // Shipping the subpath untyped would be a silent downgrade: the import
+      // keeps working and the consumer just loses checking, which is how the
+      // types went missing in the first place. 26/26 are typed today, so treat
+      // any gap as a regression and say which.
+      untyped.push(`${subpath} (expected ${dts})`);
+      exportsMap[subpath] = `./${target}`;
+    }
+  }
+
+  if (untyped.length > 0) {
+    console.error(
+      `build-runtime-package: ${untyped.length} subpath(s) have no generated\n` +
+      '                       declaration. Run `npm run build:types`, or check\n' +
+      '                       tsconfig.types.json covers them:\n' +
+      untyped.map((u) => `    ${u}`).join('\n')
+    );
+    process.exit(1);
   }
   exportsMap['.'] = { types: './types/runtime.d.ts', default: './dist/runtime.js' };
   exportsMap['./package.json'] = './package.json';
+  buildStats.typed = typed;
+  buildStats.declarations = declarations;
 
   const pkg = {
     name: PKG_NAME,
@@ -253,6 +320,13 @@ function build() {
       [['.', exportsMap['.']], ...Object.entries(exportsMap).filter(([k]) => k !== '.')]
     ),
     types: './types/runtime.d.ts',
+    // The generated declarations reference Cloudflare's ambient binding types
+    // (KVNamespace, R2Bucket, D1Database, Queue, VectorizeIndex, Fetcher,
+    // DurableObjectState, AnalyticsEngineDataset, ExecutionContext). Optional,
+    // because the runtime code needs none of it: a JavaScript consumer can skip
+    // it, while a TypeScript one almost certainly has it already.
+    peerDependencies: { '@cloudflare/workers-types': '>=4.0.0' },
+    peerDependenciesMeta: { '@cloudflare/workers-types': { optional: true } },
     // Measured: tree-shaking works. The minimal template's imports bundle to
     // 5.2 kB as declared, 4.7 kB with sideEffects:false — a 0.5 kB difference,
     // so nothing here relies on a side effect at import time.
@@ -260,6 +334,29 @@ function build() {
     files: ['dist', 'types', 'README.md', 'LICENSE'],
     publishConfig: { access: 'public' }
   };
+
+  // Every target in the exports map must exist in the output tree. A wrong path
+  // here is invisible until someone installs the package and their import
+  // fails, which is exactly the class of defect this package exists to escape.
+  const dangling = [];
+  for (const [subpath, entry] of Object.entries(pkg.exports)) {
+    // './package.json' is written by the very next statement.
+    if (subpath === './package.json') continue;
+    const targets = typeof entry === 'string'
+      ? [entry]
+      : Object.values(entry).filter((v) => typeof v === 'string');
+    for (const target of targets) {
+      if (!existsSync(resolve(outRoot, target))) dangling.push(`${subpath} -> ${target}`);
+    }
+  }
+  if (dangling.length > 0) {
+    console.error(
+      `build-runtime-package: ${dangling.length} exports entry/entries point at files\n` +
+      '                       that were not written:\n' +
+      dangling.map((d) => `    ${d}`).join('\n')
+    );
+    process.exit(1);
+  }
 
   writeFileSync(
     resolve(outRoot, 'package.json'),
@@ -329,6 +426,10 @@ console.log(`  files        ${result.files.length}`);
 console.log(`  raw size     ${(result.bytes / 1024).toFixed(1)} kB`);
 console.log(`  subpaths     ${result.subpaths.length}`);
 console.log('  dependencies none');
+console.log(
+  `  declarations ${buildStats.declarations} .d.ts files, ` +
+  `${buildStats.typed}/${result.subpaths.length} subpaths typed`
+);
 console.log(`  output       ${relative(repoRoot, outRoot).replace(/\\/g, '/')}`);
 
 if (verify) {

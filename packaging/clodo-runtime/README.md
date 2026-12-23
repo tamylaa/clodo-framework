@@ -178,14 +178,31 @@ registerLegacyModels(schemaManager);
 
 ## Types
 
-`types/runtime.d.ts` covers the middleware lifecycle, the environment guard,
-query operators and a generic `GenericDataService<T>`. A test asserts that every
-name it declares is really exported, because `tsc --noEmit` checks a `.d.ts`
-against itself and not against the JavaScript.
+Every subpath ships declarations — 26 of 26. The binding helpers' are generated
+from the JSDoc in the source, so they cannot drift from it; `types/runtime.d.ts`
+is hand-written where JSDoc cannot be precise enough (the middleware lifecycle,
+query operators, a generic `GenericDataService<T>`), and a test asserts that
+every name it declares is really exported, because `tsc --noEmit` checks a
+`.d.ts` against itself and not against the JavaScript.
 
-The binding helpers above are **not declared yet** and resolve as `any`. They
-carry JSDoc, and the plan is to generate declarations from it. Until then your
-editor will not catch a typo in `kv.getMany`.
+Checked against a `strict` consumer project, these are the mistakes the types
+reject rather than merely decorate:
+
+| Mistake | |
+| --- | --- |
+| `new KVStorage()` with no binding | `TS2554` |
+| `kv.put(...)` — no such method | `TS2339` |
+| `kv.set('k', 1, { ttl: 60 })` — unknown option | `TS2353` |
+| `kv.getMany('a')` — string, not array | `TS2345` |
+| `new R2Storage(env.MY_KV)` — wrong binding | `TS2739` |
+| `const n: number = db.generateId()` | `TS2322` |
+| `vectors.query()` — missing the vector | `TS2554` |
+| importing a name that does not exist | `TS2614` |
+
+Cloudflare's ambient binding types (`KVNamespace`, `R2Bucket`, `D1Database`, …)
+are an **optional peer dependency**. The runtime code needs none of it, so
+JavaScript consumers can skip it; TypeScript consumers almost certainly have
+`@cloudflare/workers-types` already.
 
 ## Status
 
@@ -210,9 +227,9 @@ This package is that code extracted and gated — new packaging, not new code.
 - Versioned `0.x` because this packaging is new and the surface may still move.
   The code is older than the version number suggests; the shape is not.
 
-Things that are not done, stated plainly: the binding helpers have no type
-declarations; coverage is one meaningful path per family, not exhaustive; and
-`UpstashRedis` is untested against a live Upstash instance.
+Things that are not done, stated plainly: coverage is one meaningful path per
+family rather than exhaustive, and `UpstashRedis` is untested against a live
+Upstash instance.
 
 ## Relationship to @tamyla/clodo-framework
 
