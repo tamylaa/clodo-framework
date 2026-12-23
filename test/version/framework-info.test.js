@@ -37,12 +37,26 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
  * Build a version string relative to the real one, so these assertions cannot
- * go stale on a release. bump(-1) is the previous patch, bump(1) the next.
+ * go stale on a release. versionBelow() is a real version lower than the
+ * current one; versionAbove() is one higher.
+ *
+ * versionBelow() borrows across segments. The naive form -- decrement the
+ * patch -- yielded '4.7.-1' on 4.7.0, which meetsMinimumVersion correctly
+ * rejects as unparseable, so the assertion failed. Every minor and major
+ * release ends in '.0', so that form broke on every non-patch release: it was
+ * the second gate to block 4.7.0, after the version-sync deadlock.
  */
-function bumpPatch(offset) {
-  const parts = FRAMEWORK_VERSION.split('.').map(Number);
-  parts[2] = parts[2] + offset;
-  return parts.join('.');
+function versionBelow() {
+  const [major, minor, patch] = FRAMEWORK_VERSION.split('.').map(Number);
+  if (patch > 0) return `${major}.${minor}.${patch - 1}`;
+  if (minor > 0) return `${major}.${minor - 1}.0`;
+  if (major > 0) return `${major - 1}.0.0`;
+  throw new Error(`no release is below ${FRAMEWORK_VERSION}`);
+}
+
+function versionAbove() {
+  const [major, minor, patch] = FRAMEWORK_VERSION.split('.').map(Number);
+  return `${major}.${minor}.${patch + 1}`;
 }
 
 describe('FrameworkInfo', () => {
@@ -112,13 +126,13 @@ describe('FrameworkInfo', () => {
 
   describe('meetsMinimumVersion', () => {
     test('returns true when the framework version meets the minimum', () => {
-      expect(FrameworkInfo.meetsMinimumVersion(bumpPatch(-1))).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion(versionBelow())).toBe(true);
       expect(FrameworkInfo.meetsMinimumVersion(FRAMEWORK_VERSION)).toBe(true);
       expect(FrameworkInfo.meetsMinimumVersion('0.0.1')).toBe(true);
     });
 
     test('returns false when the framework version is below the minimum', () => {
-      expect(FrameworkInfo.meetsMinimumVersion(bumpPatch(1))).toBe(false);
+      expect(FrameworkInfo.meetsMinimumVersion(versionAbove())).toBe(false);
       expect(FrameworkInfo.meetsMinimumVersion('999.0.0')).toBe(false);
     });
 
@@ -135,8 +149,8 @@ describe('FrameworkInfo', () => {
     });
 
     test('ignores a pre-release suffix on the minimum', () => {
-      expect(FrameworkInfo.meetsMinimumVersion(`${bumpPatch(-1)}-beta.1`)).toBe(true);
-      expect(FrameworkInfo.meetsMinimumVersion(`${bumpPatch(1)}-beta.1`)).toBe(false);
+      expect(FrameworkInfo.meetsMinimumVersion(`${versionBelow()}-beta.1`)).toBe(true);
+      expect(FrameworkInfo.meetsMinimumVersion(`${versionAbove()}-beta.1`)).toBe(false);
     });
 
     test('fails closed on a minimum it cannot parse', () => {
