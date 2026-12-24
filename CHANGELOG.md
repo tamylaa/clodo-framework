@@ -1,3 +1,10 @@
+## [4.7.1](https://github.com/tamylaa/clodo-framework/compare/v4.7.0...v4.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **runtime:** export the names every generated service imports ([5a88a2f](https://github.com/tamylaa/clodo-framework/commit/5a88a2f3f370b562d6e75f98f3dbbb5bd3f59a49))
+
 # [4.7.0](https://github.com/tamylaa/clodo-framework/compare/v4.6.3...v4.7.0) (2026-12-23)
 
 
