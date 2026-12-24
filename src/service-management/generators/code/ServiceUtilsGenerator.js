@@ -231,7 +231,7 @@ export class FeatureUtils {
     mkdirSync(dir, { recursive: true });
     
     writeFileSync(filePath, utilsContent, 'utf8');
-    this.logger.info(`Generated: ${filePath}`);
+    this.logger.info(`Generated: ${join('src', 'utils', 'service-utils.js')}`);
     
     return filePath;
   }

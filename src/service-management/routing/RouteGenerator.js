@@ -90,11 +90,12 @@ export class RouteGenerator {
     // Build domain configuration
     const domainConfig = {
       domains: {
-        production: confirmedValues.productionUrl,
-        staging: confirmedValues.stagingUrl,
-        development: confirmedValues.developmentUrl
+        production: this._toHostname(confirmedValues.productionUrl),
+        staging: this._toHostname(confirmedValues.stagingUrl),
+        development: this._toHostname(confirmedValues.developmentUrl)
       },
       zoneId: coreInputs.cloudflareZoneId,
+      baseDomain: this._toHostname(coreInputs.domainName),
       apiBasePath: confirmedValues.apiBasePath,
       serviceName: coreInputs.serviceName,
       workerName: confirmedValues.workerName
@@ -224,13 +225,48 @@ export class RouteGenerator {
       throw new Error('confirmedValues.productionUrl is required for route generation');
     }
 
-    // Validate production URL format
-    if (!this._isValidDomain(confirmedValues.productionUrl)) {
+    // Validate production URL format. A full URL is accepted: the hostname is
+    // what ends up in the route pattern.
+    if (!this._isValidDomain(this._toHostname(confirmedValues.productionUrl))) {
       throw new Error(
         'confirmedValues.productionUrl must be a valid domain name. ' +
         `Received: "${confirmedValues.productionUrl}"`
       );
     }
+  }
+
+  /**
+   * Reduce a URL or host to the bare hostname a Cloudflare route pattern needs.
+   *
+   * Every generated service got a wrangler.toml with no routes at all because
+   * the framework derived productionUrl as `https://<service>.<domain>` and
+   * then rejected its own value here as "not a valid domain name". Route
+   * patterns are `host/*`, so a scheme, port or path has to come off first.
+   *
+   * @param {string} value - e.g. 'https://api.example.com/v1' or 'api.example.com'
+   * @returns {string} e.g. 'api.example.com'
+   * @private
+   */
+  _toHostname(value) {
+    if (!value || typeof value !== 'string') {
+      return value;
+    }
+
+    let host = value.trim();
+    if (!host) {
+      return host;
+    }
+
+    // Strip scheme, then anything from the first / ? # on, then userinfo and port.
+    host = host.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+    host = host.split(/[/?#]/)[0];
+    const at = host.lastIndexOf('@');
+    if (at !== -1) {
+      host = host.slice(at + 1);
+    }
+    host = host.replace(/:\d+$/, '');
+
+    return host.toLowerCase();
   }
 
   /**

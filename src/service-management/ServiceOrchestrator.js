@@ -98,8 +98,6 @@ export class ServiceOrchestrator {
         middlewareStrategy: this.middlewareStrategy
       });
 
-      console.log(chalk.green(`✓ Service "${coreInputs.serviceName}" created successfully`));
-
     } catch (error) {
       throw new Error(`Non-interactive service creation failed: ${error.message}`);
     }

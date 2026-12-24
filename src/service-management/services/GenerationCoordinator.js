@@ -207,8 +207,12 @@ export class GenerationCoordinator {
     // .gitignore
     files.push(await this.engine.generateGitignore(coreInputs, confirmedValues, servicePath));
 
-    // docker-compose.yml (for local development)
-    files.push(await this.engine.generateDockerCompose(coreInputs, confirmedValues, servicePath));
+    // No docker-compose.yml. It is not how a Worker runs locally -- `wrangler
+    // dev` is, and the generated package.json wires that up as `npm run dev`.
+    // The file that used to be emitted here built from a Dockerfile these
+    // generators never write, and pulled the image `cloudflare/d1`, which does
+    // not exist on Docker Hub, so it could never have started. The generator
+    // class is kept registered for callers that ask for it by name.
 
     return files;
   }

@@ -472,6 +472,70 @@ audit record is not.
   **P2 · M ·** new `test/architecture/`
   **Acceptance:** a re-export wrapper that drifts from its implementation fails CI.
 
+- [x] **E10** — Stop suites from mocking the module they are testing.
+  **P1 · M ·** six suites, measured 2026-12-24
+  **Acceptance:** each suite imports the real class; the mock classes are deleted.
+  **Verified cause:** six suites called
+  `jest.unstable_mockModule('<subject>', () => ({ <Subject>: class Mock<Subject> { … } }))`
+  and then imported `<Subject>` from that same path, so every assertion ran against a
+  hand-written imitation sitting in the test file. Each carried a comment of the form
+  "Mock the X since it depends on ES modules"; none of them does — this repo runs jest
+  with `--experimental-vm-modules` and the real classes import fine.
+
+  | Suite | Tests | Lines deleted |
+  | --- | --- | --- |
+  | `test/service-management/routing/RouteGenerator.test.js` | 18 | 94 |
+  | `test/service-management/routing/DomainRouteMapper.test.js` | 20 | 102 |
+  | `test/generators/comparison/PackageJsonComparison.test.js` | 23 | 131 (includes E11) |
+  | `test/generators/comparison/SiteConfigComparison.test.js` | 23 | 68 |
+  | `test/service-management/workers-sites-config.test.js` | 25 | 65 |
+  | `test/utils/config/unified-config-manager.test.js` | 14 | 69 |
+
+  **Measured:** deleting the mock and keeping every assertion as written, 122 of those
+  123 tests pass against the real implementations with no change to `src/` — the mocks
+  were not standing in for anything that does not work. The single failure is E11.
+  Note what this cost: `RouteGenerator.test.js` and `DomainRouteMapper.test.js` are the
+  two suites that should have caught R1, R2 and R3 below, and both were green throughout.
+  `test/migration/MigrationAdapters.test.js` also mocks, but mocks `FeatureManager`,
+  a dependency rather than its subject; it is left alone.
+
+- [x] **E11** — Replace the absolute wall-clock bound in the package.json generator
+  benchmark with a ratio.
+  **P1 · S ·** `test/generators/comparison/PackageJsonComparison.test.js:367`
+  **Acceptance:** the comparison fails on a real slowdown, not on a loaded machine.
+  **Verified cause:** the benchmark asserted `newTime < 5000` for 100 iterations while
+  both implementations were mocked, so it measured the mock doing nothing. Against the
+  real code one `package.json` write costs ~155 ms on an idle machine and ~300 ms under
+  load (measured 2026-12-24: 15,313 ms / 16,199 ms, then 5,915 ms / 6,851 ms over 20),
+  so the bound was wrong by 3x the moment the mock came off. Now 20 iterations and
+  `newTime < oldTime * 2.5`, which is what the old-vs-new comparison is actually for.
+  **Note:** ~155 ms to write one small file is itself slow and is not explained by the
+  atomic-write path, since the pre-refactor implementation, which does not use
+  `BaseGenerator`, measures the same. Not chased; recorded here.
+
+- [x] **E12** — Stop `test/doctor/doctor.unit.test.js` calling the Cloudflare API, and give
+  the process-spawning tests a budget that matches what they do.
+  **P1 · S ·** `test/doctor/doctor.unit.test.js`, `test/service-orchestrator.test.js`,
+  `src/service-management/handlers/ValidationHandler.js`
+  **Acceptance:** no unit test reaches the network; a loaded machine does not redden the
+  run.
+  **Verified cause:** `runDoctor` validates the token by calling
+  `https://api.cloudflare.com/client/v4/accounts` and `/zones`
+  (`ValidationHandler.js:629,646`). One test in the unit suite sets
+  `CLOUDFLARE_API_TOKEN = 'test-token'` and calls `runDoctor`, so the suite made two live
+  HTTPS requests carrying a bogus token on every run, and timed out against jest's 5 s
+  default when the network was slow. `globalThis.fetch` is now stubbed for the suite and
+  restored in `afterEach` — `maxWorkers: 1` means a global left mocked becomes every later
+  suite's problem.
+  Separately, the product code had no timeout on either request, so `clodo doctor` could
+  hang for as long as the OS kept the socket. Both now carry
+  `AbortSignal.timeout(TOKEN_CHECK_TIMEOUT_MS)`, 10 s.
+  Five tests in `service-orchestrator.test.js` spawn a real `node` process that loads the
+  CLI's whole command tree: ~600 ms idle, several seconds loaded. All five timed out in a
+  full run on 2026-12-24 (which took 494 s against a documented clean 213 s) and passed in
+  0.6–0.8 s when the suite ran alone. They now get 30 s, matching the sixth, which already
+  had it.
+
 ---
 
 ## 8. Workstream F — Observability & Correctness Debt (P1/P2)
@@ -661,6 +725,7 @@ Recorded so they are not silently re-added:
 | 2026-09-02 | 2 | D1, D2, D9, F1, F3, F4 | Reliability primitives shipped. Details in §16. |
 | 2026-09-03 | 2 | E6 | Flakiness root-caused and fixed. Details in §17. |
 | 2026-12-23 | 2/3 | E4, B6 (partial); new: W1, W2, S1 | Worker-bundle defect found and fixed; SQL identifier allowlisting; coordinator interface conformance. Details in §18. |
+| 2026-12-24 | 3 | new: E10, E11, E12, R1, R2, R3 | Generated services get routes for the first time; self-mocking suites removed. Details in §20. |
 
 ---
 
@@ -1265,3 +1330,75 @@ rather than fixed.
 
 `B3` remains the largest gap and now has a reproduction (Finding 21). The rest
 of section 18's open list is unchanged.
+
+---
+
+## 20. Generated-Service Usability Report (2026-12-24)
+
+Everything here was found by generating a service with `clodo-service create` and reading
+what came out, then by removing a mock and running the suite that was supposed to cover it.
+
+### R1 — Route generation never ran. Every generated `wrangler.toml` had no routes.
+
+`ConfirmationEngine.js:87` derives `productionUrl` with
+`UrlFormatters.buildProductionUrl(serviceName, domainName)`, which returns
+`https://<service>.<domain>` — correct, because `PRODUCTION_URL=` in the generated env
+files and the base URL in the generated docs both want a URL.
+
+`RouteGenerator.validateDomainConfig` then rejected that same value:
+
+```
+⚠️  Could not generate routes: confirmedValues.productionUrl must be a valid domain name.
+    Received: "https://quiet-check.quiet.example.com"
+   Continuing without automatic routes. You can add them manually later.
+```
+
+A Cloudflare route pattern is `host/*`, so the scheme has to come off first. The framework
+produced a value its own validator refused, caught the throw, printed a warning, and
+carried on — so the failure looked like a configuration problem and every generated
+service shipped with an empty routes section. Fixed with
+`RouteGenerator._toHostname()`, applied to all three environment URLs before use and
+before validation; a full URL is now accepted and the hostname is what reaches the
+pattern. Covered by four new tests in
+`test/service-management/routing/RouteGenerator.test.js`.
+
+### R2 — The fallback route pointed at a zone the user had not configured.
+
+`DomainRouteMapper._getRootDomain` took the last two labels of the host, so a service at
+`quiet-check.quiet.example.com` got a second route `example.com/api/v1/...` carrying the
+zone_id of `quiet.example.com`. A route on a zone you may not own is worse than no
+fallback route. `_getRootDomain(domain, baseDomain)` now prefers the configured domain
+when the host sits inside it; `RouteGenerator` passes `coreInputs.domainName` through as
+`baseDomain`.
+
+### R3 — `apiBasePath` turned the first hyphen of the service name into a path separator.
+
+`ConfirmationEngine.js:113` built it as
+``/api/v1/${serviceName.replace('-', '/')}``. `String.replace` with a string pattern
+replaces the first match only, so `quiet-check` became `/api/v1/quiet/check` and
+`my-cool-service` became `/api/v1/my/cool-service` — half converted, and not wanted even
+if it had been consistent. Now `/api/v1/${serviceName}`.
+
+### Also in this change
+
+- `clodo-service` and `clodo-simple` reported `--version` as `1.0.0`, hardcoded. Both now
+  read `FRAMEWORK_VERSION`. `test/service-orchestrator.test.js:110` asserted the literal
+  `1.0.0`; it now compares against `package.json`.
+- `output-formatter.js`'s `list(title, items)` was called as `list(items)` by all twelve
+  CLI call sites, so `chalk` printed the array comma-joined into the title position and
+  then iterated an empty array. The next-steps block after `clodo-service create` came out
+  as one run-on line ending in a colon. `list()` now accepts either shape.
+- Six leftover `console.error('DEBUG: …')` lines on the `create` path
+  (`ConfirmationEngine.js`, `ServiceManifestGenerator.js`), and a `BaseGenerator` that
+  logged two lines per file written. Generation output: 60 lines to 37.
+- `GenerationEngine` announced "Generating 67+ configuration files" and wrote 27. The
+  real count is printed when it finishes.
+- `ServiceOrchestrator.runNonInteractive` printed its own success line while the CLI
+  printed one from the returned result, so every run reported success twice. Removed —
+  library code should not write to stdout at all.
+- Three generators logged an absolute path while the rest log a service-relative one, so
+  three of the 27 `Generated:` lines appeared with the service directory doubled on.
+- `npm run build` and `npm run build:ci` each called their prebuild by hand while npm was
+  already running it, and `build` did the same with `postbuild`, so `rimraf dist`,
+  `tsc --noEmit` and the entire postbuild validation chain ran twice per build. Measured
+  after the fix: 418 s, each hook once.

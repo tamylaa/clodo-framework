@@ -115,7 +115,7 @@ export function createMiddlewareStack(config = middlewareConfig) {
 
     const filePath = join(servicePath, 'src', 'middleware', 'config.js');
     writeFileSync(filePath, configContent, 'utf8');
-    this.logger.info(`Generated: ${filePath}`);
+    this.logger.info(`Generated: ${join('src', 'middleware', 'config.js')}`);
 
     return filePath;
   }

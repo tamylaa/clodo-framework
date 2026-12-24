@@ -17,121 +17,6 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 
 // Mock the GenerationEngine since it depends on ES modules
-await jest.unstable_mockModule('../../../src/service-management/GenerationEngine.js', () => ({
-  GenerationEngine: class MockGenerationEngine {
-    constructor(options = {}) {
-      this.options = options;
-    }
-
-    async generatePackageJson(coreInputs, confirmedValues, outputDir) {
-      const packageJson = {
-        name: confirmedValues.packageName,
-        version: confirmedValues.version,
-        description: confirmedValues.description,
-        main: 'src/index.js',
-        type: 'module',
-        author: confirmedValues.author,
-        license: 'MIT',
-        scripts: {
-          build: 'webpack --mode production',
-          dev: 'webpack --mode development --watch',
-          test: 'jest',
-          deploy: 'wrangler deploy'
-        },
-        dependencies: {
-          'wrangler': '^3.0.0'
-        },
-        devDependencies: {
-          'jest': '^29.0.0',
-          'webpack': '^5.0.0'
-        }
-      };
-
-      // Add service-specific dependencies based on serviceType
-      if (coreInputs.serviceType === 'auth') {
-        packageJson.dependencies['bcrypt'] = '^5.1.0';
-        packageJson.dependencies['uuid'] = '^9.0.0';
-      }
-
-      if (coreInputs.serviceType === 'static-site') {
-        packageJson.dependencies['uuid'] = '^9.0.0';
-        packageJson.scripts['build:assets'] = 'npm run build && npm run optimize';
-        packageJson.scripts['preview'] = 'npm run build && wrangler dev --local';
-        packageJson.dependencies['mime-types'] = '^2.1.35';
-        packageJson.devDependencies['@types/mime-types'] = '^2.1.1';
-      }
-
-      // Write the file
-      const filePath = join(outputDir, 'package.json');
-      writeFileSync(filePath, JSON.stringify(packageJson, null, 2));
-      return filePath;
-    }
-  }
-}));
-
-// Mock the PackageJsonGenerator since it depends on ES modules
-await jest.unstable_mockModule('../../../src/service-management/generators/core/PackageJsonGenerator.js', () => ({
-  PackageJsonGenerator: class MockPackageJsonGenerator {
-    constructor(options = {}) {
-      this.options = options;
-      this.context = {};
-    }
-
-    async setContext(context) {
-      this.context = context;
-    }
-
-    async generate(context) {
-      const ctx = context || this.context;
-      const packageJson = {
-        name: ctx.packageName,
-        version: ctx.version,
-        description: ctx.description,
-        main: 'src/index.js',
-        type: 'module',
-        author: ctx.author,
-        license: 'MIT',
-        scripts: {
-          build: 'webpack --mode production',
-          dev: 'webpack --mode development --watch',
-          test: 'jest',
-          deploy: 'wrangler deploy'
-        },
-        dependencies: {
-          'wrangler': '^3.0.0'
-        },
-        devDependencies: {
-          'jest': '^29.0.0',
-          'webpack': '^5.0.0'
-        }
-      };
-
-      // Add service-specific dependencies
-      if (ctx.serviceType === 'auth') {
-        packageJson.dependencies['bcrypt'] = '^5.1.0';
-        packageJson.dependencies['uuid'] = '^9.0.0';  // Auth services get uuid too
-      }
-
-      // Add uuid for static-site services (this is a known improvement)
-      if (ctx.serviceType === 'static-site') {
-        packageJson.dependencies['uuid'] = '^9.0.0';
-      }
-
-      // Add extra scripts and dependencies for static-site services
-      if (ctx.serviceType === 'static-site') {
-        packageJson.scripts['build:assets'] = 'npm run build && npm run optimize';
-        packageJson.scripts['preview'] = 'npm run build && wrangler dev --local';
-        packageJson.dependencies['mime-types'] = '^2.1.35';
-        packageJson.devDependencies['@types/mime-types'] = '^2.1.1';
-      }
-
-      // Write the file
-      const filePath = join(this.options.servicePath, 'package.json');
-      writeFileSync(filePath, JSON.stringify(packageJson, null, 2));
-    }
-  }
-}));
-
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { GenerationEngine } from '../../../src/service-management/GenerationEngine.js';
 import { PackageJsonGenerator } from '../../../src/service-management/generators/core/PackageJsonGenerator.js';
@@ -480,12 +365,24 @@ describe('PackageJsonGenerator - Comparison Tests', () => {
   });
 
   describe('Performance Comparison', () => {
-    it('should generate within acceptable time', async () => {
+    // This compared the two implementations against an absolute wall-clock
+    // bound of 5 s for 100 iterations. The suite mocked both implementations,
+    // so the measured work was the mock's: nothing. Against the real code one
+    // write costs ~155 ms (15.3 s / 16.2 s per 100, measured 2026-12-24), and
+    // the bound would have failed by 3x the moment the mock came off.
+    //
+    // An absolute threshold over real disk writes is a flake on shared CI
+    // anyway. What this comparison is actually for is that the new generator
+    // did not become dramatically slower than the one it replaced, so that is
+    // what it now asserts.
+    const ITERATIONS = 20;
+
+    it('should not be dramatically slower than the implementation it replaced', async () => {
       const { coreInputs, confirmedValues } = createTestInputs('data');
 
       // Measure OLD implementation (now async after refactoring)
       const oldStart = Date.now();
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < ITERATIONS; i++) {
         await engine.generatePackageJson(coreInputs, confirmedValues, oldOutputDir);
       }
       const oldTime = Date.now() - oldStart;
@@ -493,25 +390,23 @@ describe('PackageJsonGenerator - Comparison Tests', () => {
       // Measure NEW implementation
       const context = { ...coreInputs, ...confirmedValues };
       await generator.setContext(context);
-      
+
       const newStart = Date.now();
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < ITERATIONS; i++) {
         await generator.generate(context);
       }
       const newTime = Date.now() - newStart;
 
-      console.log(`\n⏱️  Performance:`);
-      console.log(`   Old: ${oldTime}ms (100 iterations)`);
-      console.log(`   New: ${newTime}ms (100 iterations)`);
-      console.log(`   Ratio: ${(newTime / oldTime).toFixed(2)}x`);
+      console.log(`\n⏱️  package.json generation over ${ITERATIONS} iterations:`);
+      console.log(`   old: ${oldTime}ms (${(oldTime / ITERATIONS).toFixed(1)}ms each)`);
+      console.log(`   new: ${newTime}ms (${(newTime / ITERATIONS).toFixed(1)}ms each)`);
+      console.log(`   ratio: ${(newTime / oldTime).toFixed(2)}x`);
 
-      // New is async with atomic file writes (temp file + rename)
-      // Atomic writes are safer for production but ~20% slower
-      // Performance: ~4.7 seconds for 100 iterations (observed on test system)
-      // Improvement: atomic writes prevent corruption from interrupted writes
-      // Allow up to 5 seconds to account for system variability and atomic write overhead
-      expect(newTime).toBeLessThan(5000); // Less than 5 seconds for 100 iterations (atomic write safety vs speed trade-off)
-    }, 15000); // Increase timeout to 15 seconds for this performance test
+      // The new path adds an atomic write (temp file + rename) and reads the
+      // bytes back to verify, so it is expected to be a little slower. 2.5x
+      // leaves room for a loaded machine while still catching a real blow-up.
+      expect(newTime).toBeLessThan(oldTime * 2.5);
+    }, 120000);
   });
 
   describe('File System Behavior', () => {

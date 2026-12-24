@@ -220,7 +220,7 @@ export function createServiceHandlers(serviceConfig, env) {
     mkdirSync(dir, { recursive: true });
     
     writeFileSync(filePath, handlersContent, 'utf8');
-    this.logger.info(`Generated: ${filePath}`);
+    this.logger.info(`Generated: ${join('src', 'handlers', 'service-handlers.js')}`);
     
     return filePath;
   }

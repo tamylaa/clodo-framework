@@ -185,9 +185,6 @@ export class BaseGenerator {
     const fullPath = path.join(this.servicePath, relativePath);
     const overwrite = options.overwrite !== false; // Default to true
 
-    // Debug: log the target file path for diagnosis
-    this.logger.info(`BaseGenerator: writing file -> ${fullPath}`);
-
     // Check if file exists and overwrite is disabled
     try {
       await fs.access(fullPath);
@@ -208,7 +205,9 @@ export class BaseGenerator {
     let lastError;
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        this.logger.info(`BaseGenerator: attempt ${attempt} - writing to ${fullPath}`);
+        if (attempt > 1) {
+          this.logger.info(`BaseGenerator: retry ${attempt}/${maxRetries} writing ${relativePath}`);
+        }
         await fs.writeFile(fullPath, content, 'utf8');
         
         // Add a small delay to let file system settle, especially on Windows
