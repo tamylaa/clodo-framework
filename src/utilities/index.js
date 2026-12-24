@@ -223,3 +223,54 @@ export async function listKV(kvBinding, options = {}) {
   const kv = new KVStorage(kvBinding);
   return kv.list(options);
 }
+
+/**
+ * Delete a key from KV storage
+ *
+ * Completes the get/put/list set. WorkerIndexGenerator emits an import for
+ * this name into every generated service that enables the `kv` feature, and
+ * it had never been written, so those services failed to bundle.
+ *
+ * @param {Object} kvBinding - KV binding from env
+ * @param {string} key - Key to delete
+ * @returns {Promise<void>}
+ */
+export async function deleteKV(kvBinding, key) {
+  const { KVStorage } = await import('./kv/index.js');
+  const kv = new KVStorage(kvBinding);
+  return kv.delete(key);
+}
+
+// R2 Utilities
+/**
+ * Put an object into an R2 bucket
+ *
+ * A function-style wrapper over R2Storage, matching the KV helpers above.
+ * WorkerIndexGenerator emits this name for every service with the `r2`
+ * feature; only the R2Storage class existed, so those services failed to
+ * bundle.
+ *
+ * @param {Object} r2Binding - R2 bucket binding from env
+ * @param {string} key - Object key (path)
+ * @param {ReadableStream|ArrayBuffer|string|Blob} data - Object data
+ * @param {Object} [options] - Upload options (contentType, metadata, cacheControl)
+ * @returns {Promise<Object>} The stored R2 object
+ */
+export async function putR2Object(r2Binding, key, data, options = {}) {
+  const { R2Storage } = await import('./storage/index.js');
+  const r2 = new R2Storage(r2Binding);
+  return r2.upload(key, data, options);
+}
+
+/**
+ * Get an object from an R2 bucket
+ *
+ * @param {Object} r2Binding - R2 bucket binding from env
+ * @param {string} key - Object key (path)
+ * @returns {Promise<Object|null>} The R2 object, or null if absent
+ */
+export async function getR2Object(r2Binding, key) {
+  const { R2Storage } = await import('./storage/index.js');
+  const r2 = new R2Storage(r2Binding);
+  return r2.get(key);
+}

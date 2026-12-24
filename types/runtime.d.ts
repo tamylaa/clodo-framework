@@ -289,6 +289,14 @@ export declare class RequestContext {
   set(key: string, value: unknown): void;
 }
 
+/** Factory form of {@link RequestContext}. */
+export declare function createRequestContext(
+  request: Request,
+  env?: Record<string, unknown>,
+  ctx?: unknown,
+  params?: Record<string, string>
+): RequestContext;
+
 export type RouteHandler = (
   request: Request,
   env?: Record<string, unknown>,
@@ -312,6 +320,15 @@ export declare class EnhancedRouter {
     ctx?: unknown
   ): Promise<Response>;
 }
+
+/**
+ * Factory form of {@link EnhancedRouter}. This is the form every generated
+ * service imports, so it has to stay exported from this entry point.
+ */
+export declare function createEnhancedRouter(
+  d1Client?: unknown,
+  options?: Record<string, unknown>
+): EnhancedRouter;
 
 export declare class GenericRouteHandler {
   /** Query-string suffixes mapped to filter operators, longest first. */

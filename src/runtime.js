@@ -59,8 +59,8 @@ export { MiddlewareComposer } from './middleware/Composer.js';
 export { createEnvironmentGuard, EnvironmentGuard } from './validation/environmentGuard.js';
 
 // ── Routing and request handling ────────────────────────────────────────────
-export { EnhancedRouter } from './routing/EnhancedRouter.js';
-export { RequestContext } from './routing/RequestContext.js';
+export { EnhancedRouter, createEnhancedRouter } from './routing/EnhancedRouter.js';
+export { RequestContext, createRequestContext } from './routing/RequestContext.js';
 export { GenericRouteHandler, createRouteHandlers } from './handlers/GenericRouteHandler.js';
 
 // ── Data access ─────────────────────────────────────────────────────────────
