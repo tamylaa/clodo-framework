@@ -123,7 +123,9 @@ async function validateDistImports() {
   log(colors.blue, '\n📚 Testing Named Exports (23+ files)');
   log(colors.blue, '─'.repeat(60));
 
-  const exportEntries = Object.entries(exports).slice(1); // Skip main
+  // Filter by key, not by position: slice(1) skipped whatever happened to be
+  // first in the object rather than the main entry.
+  const exportEntries = Object.entries(exports).filter(([name]) => name !== '.');
   const maxNameLength = Math.max(...exportEntries.map(([name]) => name.length));
 
   for (const [name, exportPath] of exportEntries) {
@@ -140,9 +142,11 @@ async function validateDistImports() {
         throw new Error(`Internal export leaked to public API: ${exportPath}`);
       }
 
-      // Check it's actually a .js file that can be imported
-      if (!exportPath.endsWith('.js')) {
-        throw new Error(`Invalid export path (must be .js): ${exportPath}`);
+      // Check it's actually a .js file that can be imported. A .json subpath
+      // is served as data — `./package.json` is exported so that bundlers and
+      // version probes can read it — so existence is the whole check there.
+      if (!exportPath.endsWith('.js') && !exportPath.endsWith('.json')) {
+        throw new Error(`Invalid export path (must be .js or .json): ${exportPath}`);
       }
 
       // Format output with consistent padding

@@ -726,6 +726,7 @@ Recorded so they are not silently re-added:
 | 2026-09-03 | 2 | E6 | Flakiness root-caused and fixed. Details in §17. |
 | 2026-12-23 | 2/3 | E4, B6 (partial); new: W1, W2, S1 | Worker-bundle defect found and fixed; SQL identifier allowlisting; coordinator interface conformance. Details in §18. |
 | 2026-12-24 | 3 | new: E10, E11, E12, R1, R2, R3 | Generated services get routes for the first time; self-mocking suites removed. Details in §20. |
+| 2026-12-24 | 3 | new: R4, R5 | Generated package.json matched to the generated code; service-type lists unified. Details in §21. |
 
 ---
 
@@ -1402,3 +1403,109 @@ if it had been consistent. Now `/api/v1/${serviceName}`.
   already running it, and `build` did the same with `postbuild`, so `rimraf dist`,
   `tsc --noEmit` and the entire postbuild validation chain ran twice per build. Measured
   after the fix: 418 s, each hook once.
+
+---
+
+## 21. Generated-Service Dependency and Service-Type Report (2026-12-24)
+
+Found by installing the published 4.7.2 from the registry into an empty project,
+generating a service with it, and comparing the files against each other.
+
+### R4 — The generated `package.json` did not match the generated code.
+
+| Package | Declared | Imported | Verdict |
+| --- | --- | --- | --- |
+| `@tamyla/clodo-framework` | dependencies | `src/worker/index.js`, `src/middleware/config.js`, `src/handlers/service-handlers.js` | correct |
+| `zod` | **nowhere** | `src/schemas/service-schema.js` | phantom dependency |
+| `uuid` | dependencies | nowhere | dead |
+| `wrangler` | dependencies | nowhere (it is the build tool) | wrong section |
+| `@jest/globals` | **nowhere** | `test/unit/service.test.js` | phantom dependency |
+
+`zod` resolved in practice, which is why nobody hit it: npm hoists the
+framework's own copy into the generated service's `node_modules`. Verified
+directly — a standalone `npm install` in the generated service followed by
+`import('zod')` succeeds. So this was not a hard break, it was a dependency that
+worked by accident and would stop working under an installer that does not
+hoist, or the moment the framework drops zod. The same is true of
+`@jest/globals`, which arrives with `jest`.
+
+The `uuid` entry carried a comment explaining it was "included for all service
+types to match original GenerationEngine behavior… many services use it for
+request tracking" — no generated file has ever imported it. The three
+`z.string().uuid()` calls in the generated schema are zod's validator, and
+`isValidUUID` in the generated utils is a local regex.
+
+**Gate:** `test/service-management/generators/generated-dependencies.test.js`,
+7 tests. It generates with every feature flag on across all five service types,
+walks every emitted `.js` file for bare import specifiers, reduces them to
+package names and compares both ways against the generated `package.json`.
+Verified by planting the original three defects back: all 7 fail, each naming
+the package — `+ "zod"` five times, `+ "uuid"`, `+ "wrangler"`.
+
+This is the second gate in this area. The first,
+`generated-imports-resolve.test.js`, checks that every *name* a generated file
+imports is exported by the module it comes from. Neither existed before
+2026-12-24, and between them they cover the two ways a generated service fails
+on first `npm install`: a name that is not there, and a package that is not
+declared.
+
+### R5 — The CLI and the programmatic API disagreed about what a service type is.
+
+The list lived in four places. Measured 2026-12-24:
+
+| Where | Types |
+| --- | --- |
+| `clodo-service list-types` (hardcoded inline) | data-service, auth-service, content-service, api-gateway, generic |
+| `src/config/service-schema-config.js`, backing `validateServicePayload` | api-service, data-service, worker, pages, gateway, generic, ai-worker, queue-processor, cron-worker, edge-proxy |
+| `config/validation-config.json` | the CLI's five, plus static-site |
+| `PackageJsonGenerator` branches | auth, static-site |
+
+The first two share only `data-service` and `generic`, so **three of the five
+types the CLI advertises were rejected by the programmatic API**:
+
+```
+true   data-service
+false  auth-service      <- Invalid serviceType. Expected one of: api-service, data-service, worker, …
+false  content-service   <- Invalid serviceType. …
+false  api-gateway       <- Invalid serviceType. …
+true   generic
+true   ai-worker
+```
+
+`clodo-service create --service-type auth-service` works; `Clodo.createService({
+type: 'auth-service' })` fails validation. Meanwhile `ai-worker` validates and
+then meets no generator that knows it.
+
+The fourth list is why the dead `bcrypt` branch was never noticed: it keys off
+`'auth'`, and no caller produces that. Generating an `auth-service` and reading
+its `package.json` confirms it — `{"@tamyla/clodo-framework", "zod"}`, no
+bcrypt. Which is as well, since bcrypt is a native addon that cannot run in a
+Worker at all, so the branch promised something the generated code could not do.
+
+**Fixed:** `src/config/service-types.js` is now the single source.
+`list-types` reads it; `service-schema-config.js` defaults to the union of it
+and the pre-existing names, which is additive — the legacy names still validate,
+so nothing that validates today stops. The dead dependency branches are gone.
+`static-site` remains unadvertised and still fails validation, consistent with
+`list-types`; its `buildScripts` branch is left in place because
+`StaticSiteGenerator` and `SiteConfigGenerator` still key off that name, which
+makes it a half-built feature rather than a typo.
+
+**Gate:** `test/config/service-types.test.js`, 6 tests. Verified by removing the
+three types from the validator again: 2 of 6 fail, naming `auth-service`,
+`content-service` and `api-gateway`.
+
+**Left for a decision:** the eight names that validate but have no generator
+(`api-service`, `worker`, `pages`, `gateway`, `ai-worker`, `queue-processor`,
+`cron-worker`, `edge-proxy`). Accepting them is a promise the generators do not
+keep, but removing them would break any caller still passing one, so it is not a
+change to make silently.
+
+### Also: `./package.json` was not an export.
+
+`require('@tamyla/clodo-framework/package.json')` failed with
+`ERR_PACKAGE_PATH_NOT_EXPORTED`. Bundlers and version probes read a package's
+own manifest routinely, and `exports` blocks anything it does not list. Now
+exported. `validate-dist-imports.js` rejected it on a "must be .js" rule and
+also skipped the first entry of the exports map by position (`slice(1)`) rather
+than by key; both fixed. Exports validated: 48 to 49.

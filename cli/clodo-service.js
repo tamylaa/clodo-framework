@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import chalk from 'chalk';
 
 import { FRAMEWORK_VERSION } from '@tamyla/clodo-framework/version';
+import { SERVICE_TYPE_FEATURES } from '../src/config/service-types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -75,15 +76,7 @@ program
     console.log(chalk.cyan('Available Clodo Framework Service Types:'));
     console.log('');
 
-    const types = {
-      'data-service': ['Authentication', 'Authorization', 'File Storage', 'Search', 'Filtering', 'Pagination'],
-      'auth-service': ['Authentication', 'Authorization', 'User Profiles', 'Email Notifications', 'Magic Link Auth'],
-      'content-service': ['File Storage', 'Search', 'Filtering', 'Pagination', 'Caching'],
-      'api-gateway': ['Authentication', 'Authorization', 'Rate Limiting', 'Caching', 'Monitoring'],
-      'generic': ['Logging', 'Monitoring', 'Error Reporting']
-    };
-
-    Object.entries(types).forEach(([type, features]) => {
+    Object.entries(SERVICE_TYPE_FEATURES).forEach(([type, features]) => {
       console.log(chalk.green(`  ${type}`));
       features.forEach(feature => {
         console.log(chalk.white(`    • ${feature}`));
