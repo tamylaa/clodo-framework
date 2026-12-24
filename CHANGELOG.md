@@ -1,3 +1,10 @@
+## [4.7.3](https://github.com/tamylaa/clodo-framework/compare/v4.7.2...v4.7.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **generators:** match the generated package.json to the generated code, and unify the service-type lists [R4][R5] ([e62bb79](https://github.com/tamylaa/clodo-framework/commit/e62bb7905e0e4aed24553c230b989c76837e3f62))
+
 ## [4.7.2](https://github.com/tamylaa/clodo-framework/compare/v4.7.1...v4.7.2) (2026-12-24)
 
 

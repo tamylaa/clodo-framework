@@ -1,6 +1,6 @@
 {
   "name": "@tamyla/clodo-framework",
-  "version": "4.7.2",
+  "version": "4.7.3",
   "description": "Node-side toolchain for Cloudflare Workers + D1 services: scaffolding, schema and config validation, secrets and deployment. Cannot be bundled for the Workers runtime — for code that runs inside a Worker install @tamyla/clodo-runtime.",
   "type": "module",
   "sideEffects": [
@@ -16,7 +16,6 @@
       "types": "./types/index.d.ts",
       "default": "./dist/index.js"
     },
-
     "./package.json": "./package.json",
     "./runtime": {
       "types": "./types/runtime.d.ts",
