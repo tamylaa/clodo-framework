@@ -727,6 +727,7 @@ Recorded so they are not silently re-added:
 | 2026-12-23 | 2/3 | E4, B6 (partial); new: W1, W2, S1 | Worker-bundle defect found and fixed; SQL identifier allowlisting; coordinator interface conformance. Details in §18. |
 | 2026-12-24 | 3 | new: E10, E11, E12, R1, R2, R3 | Generated services get routes for the first time; self-mocking suites removed. Details in §20. |
 | 2026-12-24 | 3 | new: R4, R5 | Generated package.json matched to the generated code; service-type lists unified. Details in §21. |
+| 2026-12-24 | 3 | new: R6, R7 | Runtime declarations checked by type-checking them; stale-dist guard. Details in §22. |
 
 ---
 
@@ -1509,3 +1510,74 @@ own manifest routinely, and `exports` blocks anything it does not list. Now
 exported. `validate-dist-imports.js` rejected it on a "must be .js" rule and
 also skipped the first entry of the exports map by position (`slice(1)`) rather
 than by key; both fixed. Exports validated: 48 to 49.
+
+---
+
+## 22. Runtime Package Report (2026-12-24)
+
+### R6 — 0.1.4's declarations omitted the three functions it was published to add.
+
+`@tamyla/clodo-runtime@0.1.4` exported `deleteKV`, `putR2Object` and
+`getR2Object` from `dist/utilities/index.js` and declared none of them in
+`types/generated/utilities/index.d.ts`. Measured against the published tarball
+with `tsc --noEmit` and `@cloudflare/workers-types` installed, as a consumer
+would:
+
+```
+probe.ts(1,10): error TS2305: Module '"@tamyla/clodo-runtime/utilities"' has no exported member 'deleteKV'.
+probe.ts(1,20): error TS2305: ... has no exported member 'putR2Object'.
+probe.ts(1,33): error TS2305: ... has no exported member 'getR2Object'.
+```
+
+The functions worked. TypeScript said they did not exist. `createEnhancedRouter`
+and `createRequestContext` were unaffected: the root subpath resolves to the
+hand-written `types/runtime.d.ts`, which the same release updated, so only the
+generated declarations for `./utilities` were stale.
+
+**Verified cause:** the build asserted that each subpath has a declaration
+*file* and reported "27/27 subpaths typed" without ever reading one. Counting
+files is not the same claim as the declarations being right — the same shape as
+A-series and R-series gates elsewhere in this document.
+
+**Gate:** `verifyDeclarations()` in `scripts/build-runtime-package.js`. It
+stages the built package as a real dependency under `node_modules`, writes one
+`.ts` file importing every runtime export of every subpath by name, and runs
+`tsc` with the Workers ambient types. Resolution goes through the published
+`exports` map, so the subpath wiring is under test too. 370 exported names
+across 28 subpaths. Verified by putting 0.1.4's declarations back: the three
+TS2305 errors return.
+
+Fixed in 0.1.5, which also added the `./version` subpath. `dist/` is
+byte-identical to 0.1.4 — this was a declarations-only defect.
+
+### R7 — 0.1.5 then shipped a stale framework version.
+
+0.1.5 reported `FRAMEWORK_VERSION = '4.7.1'` while the framework was 4.7.3,
+because it was built from a `dist/` produced before `git pull` brought 4.7.3 in.
+Self-inflicted, during this session, and the same stale-version-literal defect
+the framework shipped in 4.6.2 and 4.6.3.
+
+**Verified cause:** the build checked that `dist/` exists, which is not the same
+claim as `dist/` being current.
+
+**Gate:** it now reads `FRAMEWORK_VERSION` out of `dist/version/version.js` and
+compares it with the framework's `package.json`, stopping with both values if
+they differ:
+
+```
+build-runtime-package: dist/ is stale.
+                       dist/version/version.js says 4.7.1
+                       package.json says           4.7.3
+                       Run `npm run build` before building the runtime package.
+```
+
+That output is from the real stale tree that produced 0.1.5, not a planted one.
+Fixed in 0.1.6; verified from the registry — `FRAMEWORK_VERSION = 4.7.3`, 0
+TypeScript errors on a consumer probe.
+
+### Published state at the end of this session
+
+| Package | Version | Files | Deps | Shasum matches publish output |
+| --- | --- | --- | --- | --- |
+| `@tamyla/clodo-framework` | 4.7.3 | 446 | 7 | `e425f51c…` yes |
+| `@tamyla/clodo-runtime` | 0.1.6 | 156 | 0 | yes |
