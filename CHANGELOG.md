@@ -1,3 +1,11 @@
+## [4.7.2](https://github.com/tamylaa/clodo-framework/compare/v4.7.1...v4.7.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **dist:** make the pre-publish gates check what they claim ([4d1a0b0](https://github.com/tamylaa/clodo-framework/commit/4d1a0b07660e5d9cfb3ca9f6a5e40754812f249e))
+* **generators:** give generated services working routes, and stop suites mocking their own subject [E10][E11][E12] ([b5b3fbe](https://github.com/tamylaa/clodo-framework/commit/b5b3fbe6913f595cceaadb74070f03a27aab35dd))
+
 ## [4.7.1](https://github.com/tamylaa/clodo-framework/compare/v4.7.0...v4.7.1) (2026-12-24)
 
 
