@@ -22,7 +22,7 @@
  */
 
 /** @type {string} Framework version, synced from package.json at build time. */
-export const FRAMEWORK_VERSION = '4.7.3';
+export const FRAMEWORK_VERSION = '4.7.4';
 
 /** @type {string} Package name as published. */
 export const FRAMEWORK_NAME = '@tamyla/clodo-framework';

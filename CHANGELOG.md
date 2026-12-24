@@ -1,3 +1,10 @@
+## [4.7.4](https://github.com/tamylaa/clodo-framework/compare/v4.7.3...v4.7.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* **runtime:** type-check the runtime package's declarations instead of counting them [R6][R7] ([5eebe57](https://github.com/tamylaa/clodo-framework/commit/5eebe57e4350ed1f579ee5f33f8a3ee685970a91))
+
 ## [4.7.3](https://github.com/tamylaa/clodo-framework/compare/v4.7.2...v4.7.3) (2026-12-24)
 
 
