@@ -10,6 +10,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { Clodo } from '@tamyla/clodo-framework';
+import { FRAMEWORK_VERSION } from '@tamyla/clodo-framework/version';
 
 // Create program instance
 const program = new Command();
@@ -17,7 +18,7 @@ const program = new Command();
 program
   .name('clodo')
   .description('Simple CLI for Clodo Framework - streamlined service management')
-  .version('1.0.0');
+  .version(FRAMEWORK_VERSION);
 
 /**
  * Create command - Simple service creation

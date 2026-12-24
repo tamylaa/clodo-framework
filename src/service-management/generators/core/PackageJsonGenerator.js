@@ -125,9 +125,9 @@ export class PackageJsonGenerator extends BaseGenerator {
 
       // Deployment (cross-platform via framework)
       deploy: 'clodo-service deploy',
-      'deploy:dev': 'node scripts/deploy.js development',
-      'deploy:staging': 'node scripts/deploy.js staging',
-      'deploy:prod': 'node scripts/deploy.js production',
+      'deploy:dev': 'clodo-service deploy --environment development',
+      'deploy:staging': 'clodo-service deploy --environment staging',
+      'deploy:prod': 'clodo-service deploy --environment production',
 
       // Code Quality
       lint: 'eslint src/ test/',

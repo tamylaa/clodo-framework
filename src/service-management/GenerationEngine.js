@@ -2,7 +2,7 @@
  * GenerationEngine - Tier 3: Automated Generation
  *
  * Takes the 6 core inputs and 15 confirmed values to automatically generate
- * 67+ configuration files and components for a complete Clodo Framework service.
+ * the configuration files and components for a complete Clodo Framework service.
  *
  * Core Inputs (6):
  * 1. Service Name
@@ -195,7 +195,7 @@ export class GenerationEngine {
     }
 
     console.log('⚙️  Tier 3: Automated Generation');
-    console.log('Generating 67+ configuration files and service components...\n');
+    console.log('Generating configuration files and service components...\n');
 
     try {
       const servicePath = join(config.outputPath, coreInputs.serviceName);

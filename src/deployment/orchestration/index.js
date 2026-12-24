@@ -13,6 +13,9 @@
 export { BaseDeploymentOrchestrator } from './BaseDeploymentOrchestrator.js';
 export { SingleServiceOrchestrator } from './SingleServiceOrchestrator.js';
 export { PortfolioOrchestrator } from './PortfolioOrchestrator.js';
-export { EnterpriseOrchestrator } from './EnterpriseOrchestrator.js';
+// NOTE: EnterpriseOrchestrator lives only under lib/ and has lib/ dependencies
+// not available in the npm distribution. This line exported './EnterpriseOrchestrator.js',
+// which has never existed in src/, so the barrel threw ERR_MODULE_NOT_FOUND on import.
+// export { EnterpriseOrchestrator } from './EnterpriseOrchestrator.js';
 export { UnifiedDeploymentOrchestrator } from './UnifiedDeploymentOrchestrator.js';
 

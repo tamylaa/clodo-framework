@@ -13,12 +13,8 @@ export class ServiceManifestGenerator {
    * @returns {Object} Service manifest
    */
   createManifest(coreInputs, confirmedValues, generatedFiles) {
-    console.error('DEBUG: ServiceManifestGenerator.createManifest called');
-    console.error('DEBUG: coreInputs.serviceType:', coreInputs.serviceType);
     // Derive explicit top-level feature booleans for quick manifest checks (e.g., D1/KV/R2)
     const features = confirmedValues.features || {};
-    console.error('DEBUG: features:', JSON.stringify(features));
-    console.error('DEBUG: features.d1:', features.d1);
 
     return {
       manifestVersion: '1.0.0',

@@ -4,7 +4,7 @@
  * Tests for the ValidationHandler.runDoctor method and related doctor functionality
  */
 
-import { describe, test, expect, beforeEach, jest } from '@jest/globals';
+import { describe, test, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
 // Mock all dependencies before any imports using jest.unstable_mockModule
 await jest.unstable_mockModule('../../src/utils/framework-config.js', () => ({
@@ -53,12 +53,25 @@ describe('Doctor - ValidationHandler.runDoctor', () => {
   let handler;
   let mockServicePath;
 
+  let realFetch;
+
   beforeEach(() => {
     handler = new ValidationHandler();
     mockServicePath = '/mock/service/path';
+    realFetch = globalThis.fetch;
 
     // Reset mocks
     jest.clearAllMocks();
+
+    // With CLOUDFLARE_API_TOKEN set, runDoctor validates the token by calling
+    // api.cloudflare.com for real. One test below sets it, so this unit suite
+    // was making two live HTTPS requests — carrying a bogus token — on every
+    // run, and timing out against jest's 5 s default when the network was slow.
+    globalThis.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ success: false, errors: [], result: null })
+    }));
 
     // Mock fs.access to simulate file existence
     fs.access.mockResolvedValue();
@@ -78,6 +91,10 @@ describe('Doctor - ValidationHandler.runDoctor', () => {
       }
       return Promise.resolve('');
     });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
   });
 
   describe('runDoctor basic functionality', () => {

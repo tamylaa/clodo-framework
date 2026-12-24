@@ -10,6 +10,10 @@ import { ConfigurationValidator } from '../../security/ConfigurationValidator.js
 import { SecretsManager } from '../../security/SecretsManager.js';
 import { ConfigSchemaValidator } from '../../validation/ConfigSchemaValidator.js';
 
+// `clodo doctor` asks the Cloudflare API whether the token works. Without a
+// bound, a stalled socket hangs the whole command for as long as the OS allows.
+const TOKEN_CHECK_TIMEOUT_MS = 10000;
+
 export class ValidationHandler {
   constructor(options = {}) {
     this.strict = options.strict || false;
@@ -631,7 +635,8 @@ export class ValidationHandler {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(TOKEN_CHECK_TIMEOUT_MS)
       });
 
       if (workersResponse.ok) {
@@ -648,7 +653,8 @@ export class ValidationHandler {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
-        }
+        },
+        signal: AbortSignal.timeout(TOKEN_CHECK_TIMEOUT_MS)
       });
 
       if (zonesResponse.ok) {

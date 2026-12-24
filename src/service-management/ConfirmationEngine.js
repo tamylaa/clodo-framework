@@ -49,7 +49,6 @@ export class ConfirmationEngine {
    * Generate and confirm all derived values from core inputs
    */
   async generateAndConfirm(coreInputs) {
-    console.error('DEBUG: ConfirmationEngine.generateAndConfirm called');
     console.log(chalk.cyan('\n🔍 Tier 2: Smart Confirmations'));
     console.log(chalk.white('Reviewing and confirming 15 derived configuration values...\n'));
 
@@ -111,7 +110,7 @@ export class ConfirmationEngine {
       healthCheckPath: '/health',
 
       // 15. API Base Path - Service-specific API path
-      apiBasePath: `/api/v1/${serviceName.replace('-', '/')}`
+      apiBasePath: `/api/v1/${serviceName}`
     };
   }
 
@@ -340,7 +339,6 @@ export class ConfirmationEngine {
    * Generate features based on service type
    */
   generateFeaturesForType(serviceType) {
-    console.error(`DEBUG: generateFeaturesForType called with serviceType: ${serviceType}`);
     const baseFeatures = {
       logging: true,
       monitoring: true,

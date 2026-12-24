@@ -93,10 +93,10 @@ export function registerCreateCommand(program) {
         }
         output.section('Next steps');
         output.list([
-          'cd into your new service directory',
-          'Run npm install',
-          'Configure additional settings in src/config/domains.js',
-          'Run npm run deploy to deploy to Cloudflare'
+          `cd ${mergedOptions.serviceName}`,
+          'npm install',
+          'Review src/config/domains.js and wrangler.toml',
+          'npm run deploy:dev   (or deploy:staging / deploy:prod)'
         ]);
 
       } catch (error) {

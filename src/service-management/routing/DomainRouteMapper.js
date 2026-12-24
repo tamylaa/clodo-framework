@@ -116,7 +116,7 @@ export class DomainRouteMapper {
       patterns.push(`${domain}/*`);
 
       // 2. Root domain with path fallback
-      const rootDomain = this._getRootDomain(domain);
+      const rootDomain = this._getRootDomain(domain, config.baseDomain);
       const pathPrefix = config.apiBasePath || this._getSubdomainPrefix(domain);
       patterns.push(`${rootDomain}${pathPrefix}/*`);
     } else {
@@ -149,7 +149,7 @@ export class DomainRouteMapper {
       patterns.push(`${domain}/*`);
 
       // 2. Root domain with staging path fallback
-      const rootDomain = this._getRootDomain(domain);
+      const rootDomain = this._getRootDomain(domain, config.baseDomain);
       const pathPrefix = config.apiBasePath || this._getSubdomainPrefix(domain);
       patterns.push(`${rootDomain}${pathPrefix}/*`);
     } else {
@@ -187,7 +187,7 @@ export class DomainRouteMapper {
     if (isSubdomain) {
       patterns.push(`${domain}/*`);
       
-      const rootDomain = this._getRootDomain(domain);
+      const rootDomain = this._getRootDomain(domain, config.baseDomain);
       const pathPrefix = config.apiBasePath || this._getSubdomainPrefix(domain);
       patterns.push(`${rootDomain}${pathPrefix}/*`);
     } else {
@@ -210,7 +210,7 @@ export class DomainRouteMapper {
     if (isSubdomain) {
       patterns.push(`${domain}/*`);
       
-      const rootDomain = this._getRootDomain(domain);
+      const rootDomain = this._getRootDomain(domain, config.baseDomain);
       const pathPrefix = config.apiBasePath || this._getSubdomainPrefix(domain);
       patterns.push(`${rootDomain}${pathPrefix}/*`);
     } else {
@@ -257,8 +257,16 @@ export class DomainRouteMapper {
    * _getRootDomain('staging-api.example.com')  // 'example.com'
    * _getRootDomain('example.com')              // 'example.com'
    */
-  _getRootDomain(domain) {
+  _getRootDomain(domain, baseDomain) {
     if (!domain) return '';
+
+    // Prefer the domain the user configured. Taking the last two labels put the
+    // fallback route on example.com for a service hosted at
+    // svc.quiet.example.com, which the supplied zone_id does not cover — a route
+    // on a zone you may not own is worse than no fallback route at all.
+    if (baseDomain && (domain === baseDomain || domain.endsWith(`.${baseDomain}`))) {
+      return baseDomain;
+    }
 
     const parts = domain.split('.');
 
