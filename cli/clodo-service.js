@@ -22,6 +22,8 @@ import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import chalk from 'chalk';
 
+import { FRAMEWORK_VERSION } from '@tamyla/clodo-framework/version';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -31,7 +33,7 @@ const program = new Command();
 program
   .name('clodo-service')
   .description('Unified conversational CLI for Clodo Framework service lifecycle management')
-  .version('1.0.0');
+  .version(FRAMEWORK_VERSION);
 
 // Dynamically load available command modules
 // This makes the CLI resilient if some commands are excluded from the package

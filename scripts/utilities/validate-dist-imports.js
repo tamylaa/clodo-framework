@@ -17,6 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { spawnSync } from 'child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.join(__dirname, '../../');
@@ -174,7 +175,32 @@ async function validateDistImports() {
         throw new Error(`Missing shebang in CLI binary`);
       }
 
-      log(colors.green, `✅ ${binName.padEnd(20)} → ${binPath}`);
+      // Run it. Existence and a shebang were all this used to check, so
+      // `clodo-security` was reported healthy for every release the package has
+      // had while exiting ERR_MODULE_NOT_FOUND on its first line: it imported
+      // '../src/security/SecurityCLI.js', and the build flattens src/ onto the
+      // dist root. A separate process is used rather than import() because
+      // these entry points parse argv at module scope, so importing one here
+      // would run the CLI against this script's own arguments.
+      const probe = spawnSync(process.execPath, [fullPath, '--help'], {
+        encoding: 'utf8',
+        timeout: 60000,
+        windowsHide: true,
+      });
+      if (probe.error) {
+        throw new Error(`Could not run: ${probe.error.message}`);
+      }
+      if (probe.status !== 0) {
+        const detail = `${probe.stderr || ''}${probe.stdout || ''}`
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+          .join(' | ');
+        throw new Error(`exited ${probe.status}: ${detail}`);
+      }
+
+      log(colors.green, `✅ ${binName.padEnd(20)} → ${binPath} (runs)`);
       successCount++;
     } catch (e) {
       log(colors.red, `❌ ${binName.padEnd(20)} → ERROR: ${e.message}`);

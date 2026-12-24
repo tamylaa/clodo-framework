@@ -20,17 +20,45 @@
       "types": "./types/runtime.d.ts",
       "default": "./dist/runtime.js"
     },
-    "./services": "./dist/services/index.js",
-    "./schema/legacy-models": "./dist/schema/legacy-models.js",
-    "./schema": "./dist/schema/SchemaManager.js",
-    "./modules": "./dist/modules/ModuleManager.js",
-    "./routing": "./dist/routing/EnhancedRouter.js",
-    "./routing/context": "./dist/routing/RequestContext.js",
-    "./handlers": "./dist/handlers/GenericRouteHandler.js",
+    "./version": {
+      "types": "./types/generated/version/version.d.ts",
+      "default": "./dist/version/version.js"
+    },
+    "./services": {
+      "types": "./types/generated/services/index.d.ts",
+      "default": "./dist/services/index.js"
+    },
+    "./schema/legacy-models": {
+      "types": "./types/generated/schema/legacy-models.d.ts",
+      "default": "./dist/schema/legacy-models.js"
+    },
+    "./schema": {
+      "types": "./types/generated/schema/SchemaManager.d.ts",
+      "default": "./dist/schema/SchemaManager.js"
+    },
+    "./modules": {
+      "types": "./types/generated/modules/ModuleManager.d.ts",
+      "default": "./dist/modules/ModuleManager.js"
+    },
+    "./routing": {
+      "types": "./types/generated/routing/EnhancedRouter.d.ts",
+      "default": "./dist/routing/EnhancedRouter.js"
+    },
+    "./routing/context": {
+      "types": "./types/generated/routing/RequestContext.d.ts",
+      "default": "./dist/routing/RequestContext.js"
+    },
+    "./handlers": {
+      "types": "./types/generated/handlers/GenericRouteHandler.d.ts",
+      "default": "./dist/handlers/GenericRouteHandler.js"
+    },
     "./config": "./dist/config/index.js",
     "./config/customers": "./dist/config/customers.js",
     "./utils/config": "./dist/utils/config/unified-config-manager.js",
-    "./worker": "./dist/worker/index.js",
+    "./worker": {
+      "types": "./types/generated/worker/index.d.ts",
+      "default": "./dist/worker/index.js"
+    },
     "./utils/cloudflare": "./dist/utils/cloudflare/index.js",
     "./utils/deployment": "./dist/utils/deployment/index.js",
     "./orchestration": "./dist/orchestration/index.js",
@@ -42,26 +70,83 @@
     "./service-management/create": "./dist/service-management/ServiceCreator.js",
     "./programmatic": "./dist/programmatic/index.js",
     "./api": "./dist/api/index.js",
-    "./reliability": "./dist/reliability/index.js",
-    "./validation": "./dist/validation/index.js",
-    "./validation/env": "./dist/validation/environmentGuard.js",
-    "./errors": "./dist/errors/index.js",
+    "./reliability": {
+      "types": "./types/generated/reliability/index.d.ts",
+      "default": "./dist/reliability/index.js"
+    },
+    "./validation": {
+      "types": "./types/generated/validation/index.d.ts",
+      "default": "./dist/validation/index.js"
+    },
+    "./validation/env": {
+      "types": "./types/generated/validation/environmentGuard.d.ts",
+      "default": "./dist/validation/environmentGuard.js"
+    },
+    "./errors": {
+      "types": "./types/generated/errors/index.d.ts",
+      "default": "./dist/errors/index.js"
+    },
     "./testing": "./dist/testing/index.js",
-    "./middleware": "./dist/middleware/index.js",
-    "./middleware/factories": "./dist/middleware/factories.js",
-    "./modules/security": "./dist/modules/security.js",
-    "./utilities": "./dist/utilities/index.js",
-    "./utilities/storage": "./dist/utilities/storage/r2.js",
-    "./utilities/kv": "./dist/utilities/kv/storage.js",
-    "./utilities/durable-objects": "./dist/utilities/durable-objects/index.js",
-    "./utilities/queues": "./dist/utilities/queues/index.js",
-    "./utilities/ai": "./dist/utilities/ai/client.js",
-    "./utilities/vectorize": "./dist/utilities/vectorize/store.js",
-    "./utilities/cache": "./dist/utilities/cache/index.js",
-    "./utilities/email": "./dist/utilities/email/handler.js",
-    "./utilities/scheduled": "./dist/utilities/scheduled/handler.js",
-    "./utilities/analytics": "./dist/utilities/analytics/writer.js",
-    "./utilities/bindings": "./dist/utilities/bindings/client.js"
+    "./middleware": {
+      "types": "./types/generated/middleware/index.d.ts",
+      "default": "./dist/middleware/index.js"
+    },
+    "./middleware/factories": {
+      "types": "./types/generated/middleware/factories.d.ts",
+      "default": "./dist/middleware/factories.js"
+    },
+    "./modules/security": {
+      "types": "./types/generated/modules/security.d.ts",
+      "default": "./dist/modules/security.js"
+    },
+    "./utilities": {
+      "types": "./types/generated/utilities/index.d.ts",
+      "default": "./dist/utilities/index.js"
+    },
+    "./utilities/storage": {
+      "types": "./types/generated/utilities/storage/r2.d.ts",
+      "default": "./dist/utilities/storage/r2.js"
+    },
+    "./utilities/kv": {
+      "types": "./types/generated/utilities/kv/storage.d.ts",
+      "default": "./dist/utilities/kv/storage.js"
+    },
+    "./utilities/durable-objects": {
+      "types": "./types/generated/utilities/durable-objects/index.d.ts",
+      "default": "./dist/utilities/durable-objects/index.js"
+    },
+    "./utilities/queues": {
+      "types": "./types/generated/utilities/queues/index.d.ts",
+      "default": "./dist/utilities/queues/index.js"
+    },
+    "./utilities/ai": {
+      "types": "./types/generated/utilities/ai/client.d.ts",
+      "default": "./dist/utilities/ai/client.js"
+    },
+    "./utilities/vectorize": {
+      "types": "./types/generated/utilities/vectorize/store.d.ts",
+      "default": "./dist/utilities/vectorize/store.js"
+    },
+    "./utilities/cache": {
+      "types": "./types/generated/utilities/cache/index.d.ts",
+      "default": "./dist/utilities/cache/index.js"
+    },
+    "./utilities/email": {
+      "types": "./types/generated/utilities/email/handler.d.ts",
+      "default": "./dist/utilities/email/handler.js"
+    },
+    "./utilities/scheduled": {
+      "types": "./types/generated/utilities/scheduled/handler.d.ts",
+      "default": "./dist/utilities/scheduled/handler.js"
+    },
+    "./utilities/analytics": {
+      "types": "./types/generated/utilities/analytics/writer.d.ts",
+      "default": "./dist/utilities/analytics/writer.js"
+    },
+    "./utilities/bindings": {
+      "types": "./types/generated/utilities/bindings/client.d.ts",
+      "default": "./dist/utilities/bindings/client.js"
+    }
   },
   "bin": {
     "clodo-service": "./dist/cli/clodo-service.js",
@@ -94,8 +179,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npm run prebuild && babel src/ --out-dir dist/ && babel cli/ --out-dir dist/cli/ --ignore 'cli/**/*.test.js' && babel lib/ --out-dir dist/lib/ --ignore 'lib/**/*.test.js' && node -e \"const fs=require('fs'); fs.cpSync('ui-structures', 'dist/ui-structures', {recursive: true}); fs.cpSync('config', 'dist/config', {recursive: true});\" && npm run postbuild",
-    "build:ci": "npm run prebuild:ci && babel src/ --out-dir dist/ && babel cli/ --out-dir dist/cli/ --ignore 'cli/**/*.test.js' && babel lib/ --out-dir dist/lib/ --ignore 'lib/**/*.test.js' && node -e \"const fs=require('fs'); fs.cpSync('ui-structures', 'dist/ui-structures', {recursive: true}); fs.cpSync('config', 'dist/config', {recursive: true});\" && npm run postbuild",
+    "build": "babel src/ --out-dir dist/ && babel cli/ --out-dir dist/cli/ --ignore 'cli/**/*.test.js' && babel lib/ --out-dir dist/lib/ --ignore 'lib/**/*.test.js' && node -e \"const fs=require('fs'); fs.cpSync('ui-structures', 'dist/ui-structures', {recursive: true}); fs.cpSync('config', 'dist/config', {recursive: true});\"",
+    "build:ci": "babel src/ --out-dir dist/ && babel cli/ --out-dir dist/cli/ --ignore 'cli/**/*.test.js' && babel lib/ --out-dir dist/lib/ --ignore 'lib/**/*.test.js' && node -e \"const fs=require('fs'); fs.cpSync('ui-structures', 'dist/ui-structures', {recursive: true}); fs.cpSync('config', 'dist/config', {recursive: true});\" && npm run postbuild",
     "prebuild": "npm run sync:version && npm run clean && npm run type-check",
     "prebuild:ci": "npm run check:version && npm run clean && npm run type-check",
     "postbuild": "npm run check:bundle && npm run check:imports && node scripts/utilities/fix-dist-imports.js && node scripts/utilities/validate-dist-imports.js && npm run check:dist-imports && npm run check:worker-safe:dist",

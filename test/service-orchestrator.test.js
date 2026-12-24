@@ -10,6 +10,20 @@ import path from 'path';
 import fs from 'fs';
 import { createFixtureDir } from './helpers/fixtures.js';
 
+// The CLI reports the framework's real version. Read it from package.json
+// rather than restating it: a literal here would go stale on the next release
+// and is exactly what check:version exists to stop.
+// Each of these starts a real node process that loads the CLI's whole command
+// tree: ~600 ms on an idle machine, several seconds on a loaded one, against
+// jest's 5 s default. Five of them timed out in a full run on 2026-12-24 and
+// passed in 0.6-0.8 s when the suite ran alone. What is being asserted is that
+// the CLI works, not that it starts within five seconds.
+const SPAWN_TIMEOUT_MS = 30000;
+
+const PKG_VERSION = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')
+).version;
+
 describe('ServiceOrchestrator Integration', () => {
   const cliPath = path.join(process.cwd(), 'cli', 'clodo-service.js');
   // [E6] Was process.cwd()/test-output — wrote generated services straight into
@@ -91,7 +105,7 @@ describe('ServiceOrchestrator Integration', () => {
         expect(stdout).toContain('Unified conversational CLI');
         done();
       });
-    });
+    }, SPAWN_TIMEOUT_MS);
 
     test('should show version information', (done) => {
       const child = spawn('node', [cliPath, '--version'], {
@@ -107,10 +121,10 @@ describe('ServiceOrchestrator Integration', () => {
 
       child.on('close', (code) => {
         expect(code).toBe(0);
-        expect(stdout).toContain('1.0.0');
+        expect(stdout.trim()).toBe(PKG_VERSION);
         done();
       });
-    });
+    }, SPAWN_TIMEOUT_MS);
   });
 
   describe('Non-Interactive Mode', () => {
@@ -131,7 +145,7 @@ describe('ServiceOrchestrator Integration', () => {
         expect(stderr).toContain('error: unknown command') || expect(stderr).toContain('unknown command');
         done();
       });
-    });
+    }, SPAWN_TIMEOUT_MS);
 
     test('should accept valid parameters', (done) => {
       const testServiceName = 'test-integration-service';
@@ -198,7 +212,7 @@ describe('ServiceOrchestrator Integration', () => {
         expect(stdout).toContain('data-service');
         done();
       });
-    });
+    }, SPAWN_TIMEOUT_MS);
   });
 
   describe('Init Config Command', () => {
@@ -224,6 +238,6 @@ describe('ServiceOrchestrator Integration', () => {
         expect(stdout + stderr).toContain('validation-config.json') || expect(stdout + stderr).toContain('config');
         done();
       });
-    });
+    }, SPAWN_TIMEOUT_MS);
   });
 });
