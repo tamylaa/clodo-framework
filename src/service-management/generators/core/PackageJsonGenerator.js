@@ -152,11 +152,11 @@ export class PackageJsonGenerator extends BaseGenerator {
 
   /**
    * Build production dependencies
-   * 
-   * NOTE: UUID is included for all service types to match original GenerationEngine behavior.
-   * While not all services may need it, it's a small dependency and many services use it for
-   * request tracking, correlation IDs, or other purposes.
-   * 
+   *
+   * These must match what the generated code actually imports. Checked against
+   * a generated service on 2026-12-24: the bare specifiers are
+   * `@tamyla/clodo-framework/runtime`, `zod` and (in tests) `@jest/globals`.
+   *
    * @param {Object} coreInputs - Core service inputs
    * @returns {Object} - Dependencies object
    */
@@ -168,24 +168,23 @@ export class PackageJsonGenerator extends BaseGenerator {
       // generated code imports. Derived from FRAMEWORK_VERSION so it cannot
       // drift again.
       '@tamyla/clodo-framework': `^${FRAMEWORK_VERSION}`,
-      uuid: '^13.0.0', // Always included (matches original GenerationEngine behavior)
-      wrangler: '^3.0.0'
+
+      // The generated src/schemas/service-schema.js imports zod. It was not
+      // declared, and resolved only because npm hoists the framework's own copy
+      // into the service's node_modules — a phantom dependency that breaks
+      // under a strict installer or if the framework ever drops zod. Kept in
+      // step with the framework's own range.
+      zod: '^4.3.6'
     };
 
-    // Service-type specific additional dependencies
-    switch (coreInputs.serviceType) {
-      case 'auth':
-        dependencies.bcrypt = '^5.1.0'; // For password hashing
-        break;
-
-      case 'static-site':
-        dependencies['mime-types'] = '^2.1.35'; // For MIME type detection
-        break;
-
-      // data, content, api-gateway, generic: uuid is already included above
-      default:
-        break;
-    }
+    // There were type-specific branches here for 'auth' (bcrypt) and
+    // 'static-site' (mime-types). Neither name is a service type any caller
+    // produces — the five are in src/config/service-types.js — so neither
+    // branch had ever run, and no generated file has ever imported either
+    // package. bcrypt is a native addon that cannot run in a Worker at all, so
+    // declaring it on an auth service promised something the generated code
+    // could not do. Add a dependency here only when a generator emits the
+    // import; generated-dependencies.test.js checks both directions.
 
     return dependencies;
   }
@@ -202,13 +201,21 @@ export class PackageJsonGenerator extends BaseGenerator {
       eslint: '^8.54.0',
       jest: '^29.7.0',
       prettier: '^3.1.0',
-      rimraf: '^5.0.0'
+      rimraf: '^5.0.0',
+
+      // The generated tests import @jest/globals, which arrives with jest; and
+      // wrangler is how the generated scripts build and deploy, which makes it
+      // a build tool, not something the Worker loads at runtime.
+      '@jest/globals': '^29.7.0',
+      wrangler: '^3.0.0'
     };
 
-    // Add service-type specific dev dependencies
-    if (coreInputs.serviceType === 'static-site') {
-      devDependencies['@types/mime-types'] = '^2.1.1';
-    }
+    // There was a 'static-site' branch here adding @types/mime-types. It typed
+    // a `mime-types` dependency that is no longer declared, under a service
+    // type no caller produces. The 'static-site' branch in buildScripts() is
+    // left alone: StaticSiteGenerator and SiteConfigGenerator still key off
+    // that name, so it is a half-built feature rather than a typo, and the
+    // scripts it adds are inert placeholders.
 
     return devDependencies;
   }

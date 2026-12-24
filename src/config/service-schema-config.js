@@ -1,20 +1,31 @@
 // Centralized configuration for service payload schema values
 // Allows runtime overrides for enums and features to keep validation flexible and configurable
 
+import { SERVICE_TYPES } from './service-types.js';
+
+// The generators support the types in SERVICE_TYPES; this list also carries
+// names that predate them. Measured 2026-12-24: auth-service, content-service
+// and api-gateway — three of the five the CLI advertises — were rejected here,
+// so `Clodo.createService({ type: 'auth-service' })` failed validation on a type
+// `clodo-service create` accepts. The union is deliberate: adding the supported
+// types is what fixes that, and removing the rest would break any caller still
+// passing them. The ones outside SERVICE_TYPES validate but have no generator.
+const LEGACY_SERVICE_TYPES = [
+  'api-service',
+  'worker',
+  'pages',
+  'gateway',
+  // New real-world Cloudflare Worker patterns
+  'ai-worker',
+  'queue-processor',
+  'cron-worker',
+  'edge-proxy'
+];
+
+const DEFAULT_SERVICE_TYPES = [...SERVICE_TYPES, ...LEGACY_SERVICE_TYPES];
+
 let config = {
-  serviceTypes: [
-    'api-service',
-    'data-service',
-    'worker',
-    'pages',
-    'gateway',
-    'generic',
-    // New real-world Cloudflare Worker patterns
-    'ai-worker',
-    'queue-processor',
-    'cron-worker',
-    'edge-proxy'
-  ],
+  serviceTypes: [...DEFAULT_SERVICE_TYPES],
   features: [
     // Storage & Databases
     'd1', 'kv', 'r2',

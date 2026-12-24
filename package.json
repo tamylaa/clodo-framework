@@ -16,6 +16,8 @@
       "types": "./types/index.d.ts",
       "default": "./dist/index.js"
     },
+
+    "./package.json": "./package.json",
     "./runtime": {
       "types": "./types/runtime.d.ts",
       "default": "./dist/runtime.js"

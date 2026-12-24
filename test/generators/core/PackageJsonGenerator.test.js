@@ -6,6 +6,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
 import { PackageJsonGenerator } from '../../../src/service-management/generators/core/PackageJsonGenerator.js';
+import { SERVICE_TYPES } from '../../../src/config/service-types.js';
 import { createFixtureDir } from '../../helpers/fixtures.js';
 
 describe('PackageJsonGenerator', () => {
@@ -116,46 +117,45 @@ describe('PackageJsonGenerator', () => {
   });
 
   describe('buildDependencies()', () => {
-    test('should include core dependencies for all types (including uuid)', () => {
+    // These asserted uuid and wrangler in `dependencies`, and bcrypt for
+    // serviceType 'auth' / mime-types for 'static-site'. Measured against a
+    // generated service on 2026-12-24: no generated file has ever imported uuid,
+    // bcrypt or mime-types; wrangler is the build tool, not something the Worker
+    // loads; and 'auth' and 'data' are not service types any caller produces, so
+    // those branches had never run. The assertions encoded the defect, which is
+    // why they passed. The contract is now: declare what the generated code
+    // imports, and nothing else.
+    test('declares the framework and zod, which the generated code imports', () => {
       const deps = generator.buildDependencies({ serviceType: 'generic' });
 
       expect(deps).toHaveProperty('@tamyla/clodo-framework');
-      expect(deps).toHaveProperty('wrangler');
-      expect(deps).toHaveProperty('uuid'); // Always included (matches original GenerationEngine)
+      // src/schemas/service-schema.js imports zod.
+      expect(deps).toHaveProperty('zod');
     });
 
-    test('should add uuid and bcrypt for auth service', () => {
-      const deps = generator.buildDependencies({ serviceType: 'auth' });
+    test('keeps build-time and unused packages out of dependencies', () => {
+      for (const serviceType of SERVICE_TYPES) {
+        const deps = generator.buildDependencies({ serviceType });
 
-      expect(deps).toHaveProperty('uuid');
-      expect(deps).toHaveProperty('bcrypt');
+        // wrangler builds and deploys the Worker; it never runs inside one.
+        expect(Object.keys(deps)).not.toContain('wrangler');
+        // Never imported by anything the generators emit.
+        expect(Object.keys(deps)).not.toContain('uuid');
+        expect(Object.keys(deps)).not.toContain('mime-types');
+        // A native addon; it cannot run in a Worker at all.
+        expect(Object.keys(deps)).not.toContain('bcrypt');
+      }
     });
 
-    test('should include uuid for data service', () => {
-      const deps = generator.buildDependencies({ serviceType: 'data' });
+    test('declares the same set for every supported service type', () => {
+      const sets = SERVICE_TYPES.map((serviceType) =>
+        Object.keys(generator.buildDependencies({ serviceType })).sort().join(',')
+      );
 
-      expect(deps).toHaveProperty('uuid');
-      expect(deps).not.toHaveProperty('bcrypt'); // Only auth needs bcrypt
-    });
-
-    test('should include uuid for content service', () => {
-      const deps = generator.buildDependencies({ serviceType: 'content' });
-
-      expect(deps).toHaveProperty('uuid');
-    });
-
-    test('should add uuid and mime-types for static-site', () => {
-      const deps = generator.buildDependencies({ serviceType: 'static-site' });
-
-      expect(deps).toHaveProperty('uuid'); // All services get uuid
-      expect(deps).toHaveProperty('mime-types'); // static-site specific
-    });
-
-    test('should include uuid for api-gateway', () => {
-      const deps = generator.buildDependencies({ serviceType: 'api-gateway' });
-
-      expect(deps).toHaveProperty('uuid'); // For request tracking, correlation IDs
-      expect(Object.keys(deps)).toHaveLength(3); // clodo-framework, wrangler, uuid
+      // No generator emits a type-specific import today, so a type-specific
+      // dependency would be one nothing uses.
+      expect(new Set(sets).size).toBe(1);
+      expect(sets[0]).toBe('@tamyla/clodo-framework,zod');
     });
   });
 
@@ -169,18 +169,21 @@ describe('PackageJsonGenerator', () => {
       expect(devDeps).toHaveProperty('jest');
       expect(devDeps).toHaveProperty('prettier');
       expect(devDeps).toHaveProperty('rimraf');
+      // The generated tests import @jest/globals; wrangler builds and deploys.
+      expect(devDeps).toHaveProperty('@jest/globals');
+      expect(devDeps).toHaveProperty('wrangler');
     });
 
-    test('should add mime-types types for static-site', () => {
-      const devDeps = generator.buildDevDependencies({ serviceType: 'static-site' });
+    // There was a pair here asserting @types/mime-types for 'static-site' and
+    // not for 'data'. The types it declared belonged to a `mime-types`
+    // dependency nothing imports, so the branch went with it.
+    test('declares no type-specific dev dependencies', () => {
+      const sets = SERVICE_TYPES.map((serviceType) =>
+        Object.keys(generator.buildDevDependencies({ serviceType })).sort().join(',')
+      );
 
-      expect(devDeps).toHaveProperty('@types/mime-types');
-    });
-
-    test('should not add mime-types types for other services', () => {
-      const devDeps = generator.buildDevDependencies({ serviceType: 'data' });
-
-      expect(devDeps).not.toHaveProperty('@types/mime-types');
+      expect(new Set(sets).size).toBe(1);
+      expect(sets[0]).not.toContain('@types/mime-types');
     });
   });
 
@@ -275,9 +278,10 @@ describe('PackageJsonGenerator', () => {
       expect(packageJson.type).toBe('module');
       expect(packageJson.engines.node).toBe('>=18.0.0');
 
-      // Verify auth-specific dependencies
-      expect(packageJson.dependencies.uuid).toBeDefined();
-      expect(packageJson.dependencies.bcrypt).toBeDefined();
+      // Verify dependencies match what the generated code imports
+      expect(packageJson.dependencies['@tamyla/clodo-framework']).toBeDefined();
+      expect(packageJson.dependencies.zod).toBeDefined();
+      expect(packageJson.devDependencies.wrangler).toBeDefined();
 
       // Verify scripts
       expect(packageJson.scripts.test).toBe('jest');
@@ -310,11 +314,12 @@ describe('PackageJsonGenerator', () => {
       const content = await fs.readFile(packageJsonPath, 'utf8');
       const packageJson = JSON.parse(content);
 
-      // Verify static-site specific features
-      expect(packageJson.dependencies['mime-types']).toBeDefined();
-      expect(packageJson.devDependencies['@types/mime-types']).toBeDefined();
+      // The scripts branch for this type survives; the dependency branches did
+      // not, because nothing generated imports mime-types.
       expect(packageJson.scripts['build:assets']).toBeDefined();
       expect(packageJson.scripts.preview).toBe('wrangler dev --local');
+      expect(packageJson.dependencies['mime-types']).toBeUndefined();
+      expect(packageJson.devDependencies['@types/mime-types']).toBeUndefined();
     });
 
     test('should handle minimal input gracefully', async () => {
