@@ -113,7 +113,9 @@ following, and each test was confirmed to fail when the fix is reverted:
 - Database and environment names are rejected unless they match
   `/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/`. The name is interpolated into a shell
   command, so a name carrying `;`, `&&`, a backtick or `$(...)` is refused
-  rather than escaped.
+  rather than escaped. The check runs before the database is looked up or
+  created, and on a dry run as well, so a bad fleet file is reported without
+  a single API call.
 - `--continue-on-error` reaches the per-database loop, and a failing tenant
   does not abort the ones after it.
 - `--dry-run` leaves the filesystem exactly as it found it. Checked against a

@@ -730,6 +730,7 @@ Recorded so they are not silently re-added:
 | 2026-12-24 | 3 | new: R6, R7 | Runtime declarations checked by type-checking them; stale-dist guard. Details in §22. |
 | 2026-12-29 | 3 | new: R8–R14 | D1 fleet migration made reachable and safe: credential leak, shell injection, a backup gate that backed up nothing. Details in §23. |
 | 2026-12-29 | 3 | new: R15 | `--dry-run` genuinely touches nothing; found in published 4.8.0 by running it on a clean directory. Details in §23. |
+| 2026-12-30 | 3 | new: R16 | Invalid database names rejected before the API call, and on dry runs; found in published 4.8.1. Details in §23. |
 
 ---
 
@@ -1782,6 +1783,38 @@ had been migrated. It now reads `would be migrated`.
 test that mocks the thing it is checking cannot fail for the reason you care
 about. R12 was a gate that reported a backup it had not taken; this was a test
 that reported a filesystem it had not read.
+
+
+### R16 — An invalid database name reached the Cloudflare API before being rejected. Found in the published 4.8.1.
+
+`_assertWranglerName` is called from the three command builders, which run
+*after* `applyDatabaseMigrations` has already called `databaseExists()`.
+Measured against the published 4.8.1 with a fleet file naming a database
+`acme prod db`:
+
+```
+❌ production environment failed: Migration failed for acme prod db: Database
+   acme prod db does not exist and no Cloudflare API credentials provided.
+```
+
+The security property held — the name never reached a shell, because the
+command was never built — but the ordering was wrong in two ways. With
+credentials present the orchestrator would have called `createDatabase()` with
+the invalid name before anything objected. And on a dry run the name was never
+checked at all, so `--dry-run` reported a fleet file it would have failed on.
+
+**Fix:** both assertions moved to the first two statements of
+`applyDatabaseMigrations`, ahead of the dry-run branch and the existence check.
+
+**Gate:** two tests. One stubs `fetch` with a recorder and asserts the array of
+lookups is empty after the rejection, so it fails if validation moves back
+behind the API call. The other asserts a dry run rejects the name too.
+Reverting the move fails both.
+
+**Pattern worth naming:** R15 and R16 were both found by running the published
+package, not by running the tests, and neither was visible from the source. The
+41 tests in this file are necessary and were not sufficient; what found these
+was `npm install` into an empty directory followed by actually using the thing.
 
 
 ### Not fixed, and stated as limits in the README

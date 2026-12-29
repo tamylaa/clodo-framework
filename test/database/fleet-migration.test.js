@@ -144,6 +144,30 @@ describe('D1 fleet migration', () => {
         .toThrow(/Invalid D1 database name/);
     });
 
+    test('are checked before the database is looked up or created', async () => {
+      // The assertion in buildMigrationCommand runs after databaseExists(), so
+      // an invalid name used to reach the Cloudflare API first and, with
+      // credentials, would be CREATED before anything objected.
+      const lookups = [];
+      global.fetch = jest.fn(async (url) => {
+        lookups.push(String(url));
+        return { ok: true, status: 200, json: async () => ({ success: true, errors: [], result: [] }) };
+      });
+
+      await expect(
+        orchestrator.applyDatabaseMigrations('acme prod db', 'DB', 'production', true)
+      ).rejects.toThrow(/Invalid D1 database name/);
+
+      expect(lookups).toEqual([]);
+    });
+
+    test('are checked on a dry run too', async () => {
+      const dry = new DatabaseOrchestrator({ projectRoot, dryRun: true });
+      await expect(
+        dry.applyDatabaseMigrations('acme prod db', 'DB', 'production', true)
+      ).rejects.toThrow(/Invalid D1 database name/);
+    });
+
     test('accepts the names a real fleet uses', () => {
       for (const domain of FLEET) {
         expect(() => orchestrator.buildMigrationCommand(domain.databases.production.name, 'production', true))
