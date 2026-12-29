@@ -1,3 +1,10 @@
+# [4.8.0](https://github.com/tamylaa/clodo-framework/compare/v4.7.4...v4.8.0) (2026-12-29)
+
+
+### Features
+
+* **database:** apply D1 migrations across a tenant fleet from the CLI [R8]-[R14] ([2fe7f8a](https://github.com/tamylaa/clodo-framework/commit/2fe7f8a0aff795d0adbfd34b6e081cb708525c1e))
+
 ## [4.7.4](https://github.com/tamylaa/clodo-framework/compare/v4.7.3...v4.7.4) (2026-12-24)
 
 
