@@ -325,7 +325,7 @@ export class MultiDomainOrchestrator {
     console.log(`   🗄️ Setting up database for ${domain}`);
     
     if (this.dryRun) {
-      console.log(`   � DRY RUN: Would create database for ${domain}`);
+      console.log(`   🔍 DRY RUN: Would create database for ${domain}`);
       const databaseName = this.databaseName || `${domain.replace(/\./g, '-')}-${this.environment}-db`;
       return { databaseName, databaseId: 'dry-run-id', created: false };
     }
@@ -336,7 +336,7 @@ export class MultiDomainOrchestrator {
       const databaseName = this.databaseName || `${domain.replace(/\./g, '-')}-${this.environment}-db`;
       
       // Check if database already exists
-      console.log(`     � Checking if database exists: ${databaseName}`);
+      console.log(`     🔎 Checking if database exists: ${databaseName}`);
       
       let exists, databaseId, created = false;
       
@@ -505,7 +505,7 @@ export class MultiDomainOrchestrator {
     console.log(`   🔐 Handling secrets for ${domain}`);
     
     if (this.dryRun) {
-      console.log(`   � DRY RUN: Would upload secrets for ${domain}`);
+      console.log(`   🔍 DRY RUN: Would upload secrets for ${domain}`);
       return { secrets: [], uploaded: 0 };
     }
     
