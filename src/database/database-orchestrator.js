@@ -14,6 +14,16 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { promisify } from 'util';
 import { databaseExists, createDatabase } from '../utils/cloudflare/index.js';
+import { classifyRetryability, PERMANENT } from '../reliability/RetryPolicy.js';
+
+/**
+ * D1 database and environment names, as they may appear in a wrangler command.
+ * Letters, digits, hyphens and underscores only. Anything else is rejected
+ * rather than escaped: these values are interpolated into a shell command
+ * string, and rejection is the stance this repository already takes for SQL
+ * identifiers in GenericDataService.
+ */
+const WRANGLER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 const execAsync = promisify(exec);
 
@@ -277,7 +287,9 @@ export class DatabaseOrchestrator {
         total: 0,
         successful: 0,
         failed: 0,
-        skipped: 0
+        skipped: 0,
+        databasesSucceeded: 0,
+        databasesFailed: 0
       },
       startTime: new Date()
     };
@@ -286,6 +298,8 @@ export class DatabaseOrchestrator {
       for (const env of environments) {
         if (!this.environments[env]) {
           console.log(`⚠️ Unknown environment: ${env}, skipping`);
+          results.summary.skipped++;
+          results.environments[env] = { status: 'skipped', reason: 'unknown environment' };
           continue;
         }
 
@@ -305,7 +319,9 @@ export class DatabaseOrchestrator {
             status: 'completed',
             ...envResult
           };
-          
+
+          results.summary.databasesSucceeded += envResult.databasesSucceeded || 0;
+          results.summary.databasesFailed += envResult.databasesFailed || 0;
           results.summary.successful++;
           console.log(`✅ ${env} environment completed successfully`);
 
@@ -336,6 +352,7 @@ export class DatabaseOrchestrator {
       console.log(`✅ Successful: ${results.summary.successful}`);
       console.log(`❌ Failed: ${results.summary.failed}`);
       console.log(`⏸️ Skipped: ${results.summary.skipped}`);
+      console.log(`🗄️ Databases: ${results.summary.databasesSucceeded} migrated, ${results.summary.databasesFailed} failed`);
       console.log(`⏱️ Duration: ${results.summary.duration.toFixed(1)}s`);
 
       return results;
@@ -348,16 +365,26 @@ export class DatabaseOrchestrator {
 
   /**
    * Apply migrations to specific environment
+   *
    * @param {string} environment - Environment name
    * @param {Array} domainConfigs - Domain configurations
+   * @param {Object} [options] - Options forwarded from
+   *   applyMigrationsAcrossEnvironments. This parameter was previously absent
+   *   while the caller passed it, so `continueOnError` never reached the loop
+   *   below and one failing database aborted the whole fleet.
+   * @param {boolean} [options.continueOnError=false] - Carry on to the next
+   *   database after a failure instead of aborting the environment
    * @returns {Promise<Object>} Environment migration result
    */
-  async applyEnvironmentMigrations(environment, domainConfigs) {
+  async applyEnvironmentMigrations(environment, domainConfigs, options = {}) {
+    const { continueOnError = false } = options;
     const envConfig = this.environments[environment];
     const results = {
       environment,
       databases: {},
       migrationsApplied: 0,
+      databasesSucceeded: 0,
+      databasesFailed: 0,
       startTime: new Date()
     };
 
@@ -383,14 +410,21 @@ export class DatabaseOrchestrator {
           
           results.databases[dbConfig.name] = dbResult;
           results.migrationsApplied += dbResult.migrationsApplied || 0;
-          
+          results.databasesSucceeded++;
+
         } catch (error) {
           console.error(`   ❌ Database ${dbConfig.name} migration failed: ${error.message}`);
           results.databases[dbConfig.name] = {
             status: 'failed',
             error: error.message
           };
-          throw error;
+          results.databasesFailed++;
+
+          // Abort the environment unless the caller asked to carry on. One
+          // tenant's database should not have to stop the rest of the fleet.
+          if (!continueOnError) {
+            throw error;
+          }
         }
       }
     } else {
@@ -428,7 +462,7 @@ export class DatabaseOrchestrator {
    * @returns {Promise<Object>} Database migration result
    */
   async applyDatabaseMigrations(databaseName, bindingName = 'DB', environment, isRemote) {
-    console.log(`   � Applying migrations to ${databaseName}...`);
+    console.log(`   🔁 Applying migrations to ${databaseName}...`);
 
     if (this.dryRun) {
       console.log(`     🔍 DRY RUN: Would apply migrations to ${databaseName} (binding: ${bindingName})`);
@@ -473,9 +507,13 @@ export class DatabaseOrchestrator {
       const command = this.buildMigrationCommand(databaseName, environment, isRemote);
       console.log(`     📋 Migration command: ${command}`);
       console.log(`     📁 Command will run from: ${this.projectRoot}`);
-      console.log(`     📁 Current working directory: ${process.cwd()}`);
 
-      const output = await this.executeWithRetry(command, 120000, this.projectRoot); // 2 minute timeout
+      const output = await this.executeWithRetry(
+        command,
+        120000,
+        this.projectRoot,
+        this.buildCommandEnv()
+      ); // 2 minute timeout
       
       // Parse migration output
       const migrationsApplied = this.parseMigrationOutput(output);
@@ -517,16 +555,36 @@ export class DatabaseOrchestrator {
    */
   async createEnvironmentBackup(environment, domainConfigs) {
     console.log(`   💾 Creating ${environment} environment backup...`);
-    
+
     const backupId = this.generateBackupId(environment);
     const backupDir = join(this.backupPaths.root, environment, backupId);
-    this.ensureDirectory(backupDir);
+
+    // A dry run must not touch the filesystem. Without this guard --dry-run
+    // still created the backup directory and wrote a manifest.
+    if (this.dryRun) {
+      const names = domainConfigs
+        .map((d) => d.databases?.[environment]?.name)
+        .filter(Boolean);
+      console.log(`     🔍 DRY RUN: would back up ${names.length} database(s) to ${backupDir}`);
+      return {
+        status: 'dry-run',
+        backupId,
+        environment,
+        backupDir,
+        databases: Object.fromEntries(names.map((n) => [n, { status: 'dry-run' }]))
+      };
+    }
+
+    // Awaited: ensureDirectory is async, and the unawaited call raced the
+    // manifest write below, which failed with ENOENT on a cold backup path.
+    await this.ensureDirectory(backupDir);
 
     const backupResults = {
       backupId,
       environment,
       backupDir,
       databases: {},
+      skipped: [],
       startTime: new Date()
     };
 
@@ -534,21 +592,31 @@ export class DatabaseOrchestrator {
       if (domainConfigs.length > 0) {
         for (const domainConfig of domainConfigs) {
           const dbConfig = domainConfig.databases?.[environment];
-          if (dbConfig && dbConfig.id) {
-            try {
-              const dbBackup = await this.createDatabaseBackup(
-                dbConfig.name,
-                environment,
-                backupDir
-              );
-              backupResults.databases[dbConfig.name] = dbBackup;
-            } catch (error) {
-              console.log(`     ⚠️ Backup failed for ${dbConfig.name}: ${error.message}`);
-              backupResults.databases[dbConfig.name] = {
-                status: 'failed',
-                error: error.message
-              };
-            }
+
+          // Keyed on the database NAME, which is what the migration itself
+          // uses. This previously required `dbConfig.id`, so a fleet that
+          // named its databases without ids backed up nothing at all while
+          // still reporting 'Environment backup completed' — and production
+          // migrations are gated on that backup.
+          if (!dbConfig || !dbConfig.name) {
+            console.log(`     ⚠️ No ${environment} database name for ${domainConfig.name}, nothing to back up`);
+            backupResults.skipped.push(domainConfig.name);
+            continue;
+          }
+
+          try {
+            const dbBackup = await this.createDatabaseBackup(
+              dbConfig.name,
+              environment,
+              backupDir
+            );
+            backupResults.databases[dbConfig.name] = dbBackup;
+          } catch (error) {
+            console.log(`     ⚠️ Backup failed for ${dbConfig.name}: ${error.message}`);
+            backupResults.databases[dbConfig.name] = {
+              status: 'failed',
+              error: error.message
+            };
           }
         }
       }
@@ -597,7 +665,7 @@ export class DatabaseOrchestrator {
       const isRemote = this.environments[environment].isRemote;
       const command = this.buildBackupCommand(databaseName, environment, backupFile, isRemote);
       
-      await this.executeWithRetry(command, 300000, this.projectRoot); // 5 minute timeout for backups
+      await this.executeWithRetry(command, 300000, this.projectRoot, this.buildCommandEnv()); // 5 minute timeout for backups
       
       if (existsSync(backupFile)) {
         const stats = await stat(backupFile);
@@ -736,7 +804,7 @@ export class DatabaseOrchestrator {
     try {
       for (const command of commands) {
         const fullCommand = this.buildDatabaseCommand(command, databaseName, environment);
-        await this.executeWithRetry(fullCommand, 60000, this.projectRoot);
+        await this.executeWithRetry(fullCommand, 60000, this.projectRoot, this.buildCommandEnv());
         executedCommands++;
       }
 
@@ -756,15 +824,54 @@ export class DatabaseOrchestrator {
 
   // Command builders and utility methods
 
+  /**
+   * Reject a database or environment name that is not a plain identifier.
+   *
+   * These values are interpolated into a shell command string, so a name
+   * carrying `;`, `&&`, a backtick or `$(...)` would run as a separate
+   * command. Quoting is not used as a substitute: the point is to reject an
+   * undeclared shape, not to escape it.
+   *
+   * @param {string} value - The name to check
+   * @param {string} kind - What the name is, for the error message
+   * @throws {Error} when the value is not a valid wrangler name
+   */
+  _assertWranglerName(value, kind) {
+    if (typeof value !== 'string' || !WRANGLER_NAME_PATTERN.test(value)) {
+      throw new Error(
+        `Invalid ${kind}: ${JSON.stringify(value)}. Expected 1-64 characters of ` +
+        'letters, digits, hyphens or underscores, starting with a letter or digit.'
+      );
+    }
+  }
+
+  /**
+   * Environment overlay for a wrangler child process.
+   *
+   * The Cloudflare API token is passed here rather than in the command string.
+   * It used to be prefixed as `CLOUDFLARE_API_TOKEN=<token> <command>`, which
+   * printed the token to stdout at the call site that logs the command, and is
+   * POSIX-only syntax that cmd.exe does not understand.
+   *
+   * @returns {Object|undefined} env overlay, or undefined when no token is set
+   */
+  buildCommandEnv() {
+    if (!this.cloudflareToken) return undefined;
+    return { ...process.env, CLOUDFLARE_API_TOKEN: this.cloudflareToken };
+  }
+
   buildMigrationCommand(databaseName, environment, isRemote) {
     // Use DATABASE name, NOT binding name
     // Wrangler expects: "npx wrangler d1 migrations apply database-name --remote --env environment"
     // NOT: "npx wrangler d1 migrations apply binding-name --local"
+    this._assertWranglerName(databaseName, 'D1 database name');
+    this._assertWranglerName(environment, 'environment name');
+
     let command = `npx wrangler d1 migrations apply ${databaseName}`;
-    
+
     // Add environment flag for all environments (consistent with bin version)
     command += ` --env ${environment}`;
-    
+
     // For remote environments, add --remote flag
     // For local development, use --local
     if (isRemote) {
@@ -772,21 +879,21 @@ export class DatabaseOrchestrator {
     } else {
       command += ` --local`;
     }
-    
-    // Add API token if available
-    if (this.cloudflareToken) {
-      command = `CLOUDFLARE_API_TOKEN=${this.cloudflareToken} ${command}`;
-    }
-    
+
+    // The API token is deliberately NOT interpolated here; see buildCommandEnv().
     return command;
   }
 
   buildBackupCommand(databaseName, environment, backupFile, isRemote) {
+    this._assertWranglerName(databaseName, 'D1 database name');
+    this._assertWranglerName(environment, 'environment name');
     const remoteFlag = isRemote ? '--remote' : '--local';
     return `npx wrangler d1 export ${databaseName} --env ${environment} ${remoteFlag} --output ${backupFile}`;
   }
 
   buildDatabaseCommand(sqlCommand, databaseName, environment) {
+    this._assertWranglerName(databaseName, 'D1 database name');
+    this._assertWranglerName(environment, 'environment name');
     const envConfig = this.environments[environment];
     const remoteFlag = envConfig.isRemote ? '--remote' : '--local';
     return `npx wrangler d1 execute ${databaseName} --env ${environment} ${remoteFlag} --command "${sqlCommand}"`;
@@ -820,7 +927,16 @@ export class DatabaseOrchestrator {
     return matches ? parseInt(matches[1]) : 0;
   }
 
-  async executeWithRetry(command, timeout = null, workingDir = null) {
+  /**
+   * Run a command, retrying only failures that could succeed on a later try.
+   *
+   * @param {string} command - Shell command to run
+   * @param {number|null} timeout - Per-attempt timeout in ms
+   * @param {string|null} workingDir - cwd for the child process
+   * @param {Object} [env] - Environment overlay, from buildCommandEnv()
+   * @returns {Promise<string>} stdout of the successful attempt
+   */
+  async executeWithRetry(command, timeout = null, workingDir = null, env = undefined) {
     const actualTimeout = timeout || (this.config ? this.config.executionTimeout : 30000);
     const maxAttempts = this.config ? this.config.retryAttempts : 3;
     const retryDelay = this.config ? this.config.retryDelay : 1000;
@@ -832,16 +948,24 @@ export class DatabaseOrchestrator {
           encoding: 'utf8',
           timeout: actualTimeout,
           stdio: 'pipe',
-          cwd: cwd
+          cwd: cwd,
+          ...(env ? { env } : {})
         });
         return stdout;
       } catch (error) {
+        // A permanent failure cannot succeed on a later attempt. Retrying a 403
+        // from a token missing a permission turned an instant, actionable
+        // failure into a slow, confusing one.
+        if (classifyRetryability(error) === PERMANENT) {
+          throw error;
+        }
+
         if (attempt === maxAttempts) {
           throw error;
         }
 
-        console.log(`     ⚠️ Attempt ${attempt} failed, retrying...`);
-        await new Promise(resolve => setTimeout(resolve, retryDelay));
+        console.log(`     ⚠️ Attempt ${attempt} failed (transient), retrying...`);
+        await new Promise(resolve => setTimeout(resolve, retryDelay * attempt));
       }
     }
   }

@@ -15,6 +15,7 @@
  * - assess      Run intelligent capability assessment
  * - list-types  List available service types and their features
  * - secrets     Secret scanning and baseline management for leak prevention
+ * - db          Database fleet operations (migrate across tenant databases)
  */
 
 import { Command } from 'commander';
@@ -52,7 +53,8 @@ async function registerAvailableCommands() {
     { name: 'assess', path: pathToFileURL(join(commandsDir, 'assess.js')).href, register: 'registerAssessCommand' },
     { name: 'init-config', path: pathToFileURL(join(commandsDir, 'init-config.js')).href, register: 'registerInitConfigCommand' },
     { name: 'secrets', path: pathToFileURL(join(commandsDir, 'secrets.js')).href, register: 'registerSecretsCommand' },
-    { name: 'config-schema', path: pathToFileURL(join(commandsDir, 'config-schema.js')).href, register: 'registerConfigSchemaCommand' }
+    { name: 'config-schema', path: pathToFileURL(join(commandsDir, 'config-schema.js')).href, register: 'registerConfigSchemaCommand' },
+    { name: 'db', path: pathToFileURL(join(commandsDir, 'db.js')).href, register: 'registerDbCommand' }
   ];
 
   for (const cmd of commands) {

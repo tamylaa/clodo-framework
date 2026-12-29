@@ -1,10 +1,28 @@
 # Clodo Framework
 
-[![Validate CI](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml) [![Full tests (nightly)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml) [![npm](https://img.shields.io/npm/v/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![downloads](https://img.shields.io/npm/dw/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![License](https://img.shields.io/npm/l/@tamyla/clodo-framework.svg)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE) [![Sponsor](https://img.shields.io/github/sponsors/tamylaa?style=social)](https://github.com/sponsors/tamylaa) [![Support](https://img.shields.io/badge/Support-product%40clodo.dev-blue)](SUPPORT.md) [![BuyMeACoffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-%E2%9D%A4-orange?logo=buy-me-a-coffee)](https://www.buymeacoffee.com/yourname) [![Patreon](https://img.shields.io/badge/Patreon-Support-orange?logo=patreon)](https://www.patreon.com/yourname) [![PayPal](https://img.shields.io/badge/PayPal-Donate-blue?logo=paypal)](https://paypal.me/yourname)
+[![Validate CI](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml) [![Full tests (nightly)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml) [![npm](https://img.shields.io/npm/v/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![downloads](https://img.shields.io/npm/dw/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![License](https://img.shields.io/npm/l/@tamyla/clodo-framework.svg)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE) [![Sponsor](https://img.shields.io/github/sponsors/tamylaa?style=social)](https://github.com/sponsors/tamylaa) [![Support](https://img.shields.io/badge/Support-product%40clodo.dev-blue)](SUPPORT.md)
 
-A framework for building services on Cloudflare Workers + D1: a Worker runtime
-library (routing, middleware, D1 access, binding helpers) plus Node-side tooling
-that scaffolds, validates and deploys services.
+**Apply one D1 migration across a fleet of tenant databases.**
+
+```bash
+clodo-service db migrate --config fleet.json --env production
+```
+
+`wrangler d1 migrations apply` takes a single database name. D1 caps one database
+at [10 GB on the Workers Paid plan and cannot raise it][d1-limits], so a
+multi-tenant service that outgrows a shared database ends up with a database per
+tenant — and then every migration has to be applied once per tenant.
+
+This command does that run: it backs up each database before migrating it,
+records success or failure per database, and with `--continue-on-error` carries
+on past a tenant that fails instead of abandoning the rest of the fleet.
+[Format, flags and limits](#d1-fleet-migration).
+
+[d1-limits]: https://developers.cloudflare.com/d1/platform/limits/
+
+The rest of the package is a framework for building services on Cloudflare
+Workers + D1: a Worker runtime library (routing, middleware, D1 access, binding
+helpers) plus Node-side tooling that scaffolds, validates and deploys services.
 
 ## Status — read this before adopting
 
@@ -50,6 +68,74 @@ what is real and what is not is in [docs/STUB_INVENTORY.md](docs/STUB_INVENTORY.
 > package — the root — re-exports the CLI and the deployment orchestrators, which
 > need `child_process` and **cannot be bundled for the Workers runtime at all**.
 > See [Worker runtime vs Node tooling](#worker-runtime-vs-node-tooling).
+
+## D1 fleet migration
+
+```bash
+clodo-service db migrate --config fleet.json --env production
+```
+
+`fleet.json` lists the tenants and the database each one uses per environment.
+Either shape is accepted — a bare array, or an object with a `domains` key:
+
+```json
+{
+  "domains": [
+    { "name": "acme",    "databases": { "production": { "name": "acme-prod-db" } } },
+    { "name": "globex",  "databases": { "production": { "name": "globex-prod-db" } } },
+    { "name": "initech", "databases": { "production": { "name": "initech-prod-db" } } }
+  ]
+}
+```
+
+Credentials come from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
+environment. Migrations themselves are read from `migrations/` in
+`--project-root` (default: the working directory), the same directory layout
+`wrangler d1 migrations apply` expects.
+
+| Flag | Effect |
+| --- | --- |
+| `--env <names>` | Comma-separated environments. Default: `development,staging,production` |
+| `--dry-run` | Report what would run. Touches no database and writes no file |
+| `--continue-on-error` | Carry on to the next database after a failure |
+| `--skip-backup` | Do not back up first. Production backs up by default |
+| `--project-root <path>` | Directory holding `migrations/` |
+| `--json` | Print the result object, including per-database status |
+
+The command exits non-zero if any database failed, including under
+`--continue-on-error`: the run finished, the fleet did not.
+
+**What is checked.** `test/database/fleet-migration.test.js` pins each of the
+following, and each test was confirmed to fail when the fix is reverted:
+
+- The Cloudflare API token is not interpolated into the command string, and so
+  cannot reach a log. It is passed through the child process environment.
+- Database and environment names are rejected unless they match
+  `/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/`. The name is interpolated into a shell
+  command, so a name carrying `;`, `&&`, a backtick or `$(...)` is refused
+  rather than escaped.
+- `--continue-on-error` reaches the per-database loop, and a failing tenant
+  does not abort the ones after it.
+- `--dry-run` creates no directory and writes no manifest.
+- A database is backed up when the fleet file gives it a `name`. This
+  previously required an `id`, so a fleet naming its databases without ids
+  backed up nothing while still reporting that the backup completed — and the
+  production migration is gated on that backup.
+- A failure classified permanent (an authentication error, a missing
+  permission) is not retried; one classified transient (a rate limit, a
+  connection reset) is retried up to three times. Classification is
+  `classifyRetryability` in `src/reliability/RetryPolicy.js`.
+
+**Limits, as of this version.**
+
+- Databases are migrated **one at a time**, not in parallel.
+- It shells out to `npx wrangler`, so it needs a shell and Node. It cannot run
+  from inside a Worker. (`C15`)
+- There is no per-tenant version table or lock of its own; it relies on
+  wrangler's own per-database migration bookkeeping. Two concurrent runs
+  against the same fleet are not made safe by this tool.
+- Backups use `wrangler d1 export`, which writes a SQL dump per database into
+  `backups/database/<environment>/<backup-id>/`.
 
 ## Worker runtime vs Node tooling
 
@@ -1185,7 +1271,7 @@ clodo-framework/
 
 ## Enterprise Deployment & Orchestration
 
-The Clodo Framework now includes comprehensive enterprise-grade deployment and orchestration capabilities, extracted from production systems and made reusable across all services.
+Deployment and orchestration modules, extracted from the services this framework was built for. Read [Status](#status--read-this-before-adopting) first: rollback is not implemented, and remote provisioning covers D1 only.
 
 ### Orchestration Modules
 
@@ -1797,7 +1883,7 @@ This framework currently serves as:
 
 ## 🎉 **Recent Major Enhancement: Customer Configuration Management**
 
-The Clodo Framework has successfully incorporated **enterprise-grade customer configuration management** capabilities, transforming it from a single-service framework into a **multi-customer, multi-environment enterprise platform**.
+Configuration management for several customers across several environments. What is verified and what is missing is listed under [Status](#status--read-this-before-adopting).
 
 ### ✅ **Successfully Incorporated Features**
 
@@ -2110,12 +2196,12 @@ npm run lint
 
 ## 🏆 Professional Framework Features
 
-The Clodo Framework represents the evolution from a promising concept to a fully validated, enterprise-grade tool for Cloudflare development. Here's what makes it professional:
+What the build and test gates check on every commit:
 
 ### ✅ **Validated Promise Delivery**
 - **Validation phases**: a staged check suite over generation and deployment inputs
-- **28+ Files Generated**: Complete service ecosystems created instantly
-- **98.9% Test Coverage**: Enterprise-grade quality assurance
+- **Generated files**: `clodo-service create` writes 27 files for a `data-service`
+- **Test suite**: run `npm run test:ci` for the current pass count; coverage is not measured by the gate
 - **Production Deployment**: Services ready for immediate Cloudflare deployment
 
 ### 🏗️ **Enterprise Architecture**
