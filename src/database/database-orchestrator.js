@@ -467,6 +467,15 @@ export class DatabaseOrchestrator {
    * @returns {Promise<Object>} Database migration result
    */
   async applyDatabaseMigrations(databaseName, bindingName = 'DB', environment, isRemote) {
+    // Validate before anything else. The assertion inside
+    // buildMigrationCommand blocks a hostile name from reaching the shell, but
+    // it runs *after* the existence check below -- so an invalid name used to
+    // be sent to the Cloudflare API first, and with credentials present the
+    // orchestrator would try to CREATE a database with it before ever
+    // objecting. A dry run said nothing at all.
+    this._assertWranglerName(databaseName, 'D1 database name');
+    this._assertWranglerName(environment, 'environment name');
+
     console.log(`   🔁 Applying migrations to ${databaseName}...`);
 
     if (this.dryRun) {
