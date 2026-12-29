@@ -1,3 +1,10 @@
+## [4.8.3](https://github.com/tamylaa/clodo-framework/compare/v4.8.2...v4.8.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **npm:** describe the package in words people search for, drop dead release config ([7950c40](https://github.com/tamylaa/clodo-framework/commit/7950c40fe70e8dc3db1ba4de064de607e7601ae7))
+
 ## [4.8.2](https://github.com/tamylaa/clodo-framework/compare/v4.8.1...v4.8.2) (2026-12-29)
 
 
