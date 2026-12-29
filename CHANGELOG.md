@@ -1,3 +1,10 @@
+## [4.8.4](https://github.com/tamylaa/clodo-framework/compare/v4.8.3...v4.8.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **npm:** keep the description inside npm's 255-character limit ([5741024](https://github.com/tamylaa/clodo-framework/commit/57410245ab60d748e184a73490b351f913b33d40))
+
 ## [4.8.3](https://github.com/tamylaa/clodo-framework/compare/v4.8.2...v4.8.3) (2026-12-29)
 
 
