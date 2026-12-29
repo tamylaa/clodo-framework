@@ -1,3 +1,10 @@
+## [4.8.2](https://github.com/tamylaa/clodo-framework/compare/v4.8.1...v4.8.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **database:** reject an invalid database name before the API call [R16] ([d82a323](https://github.com/tamylaa/clodo-framework/commit/d82a323fdfa203ec39ce58920e1be18ab9577a4c))
+
 ## [4.8.1](https://github.com/tamylaa/clodo-framework/compare/v4.8.0...v4.8.1) (2026-12-29)
 
 
