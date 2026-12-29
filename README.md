@@ -116,7 +116,9 @@ following, and each test was confirmed to fail when the fix is reverted:
   rather than escaped.
 - `--continue-on-error` reaches the per-database loop, and a failing tenant
   does not abort the ones after it.
-- `--dry-run` creates no directory and writes no manifest.
+- `--dry-run` leaves the filesystem exactly as it found it. Checked against a
+  real empty directory, not a mocked one: the run is asked to migrate a
+  three-tenant fleet and the directory is still empty afterwards.
 - A database is backed up when the fleet file gives it a `name`. This
   previously required an `id`, so a fleet naming its databases without ids
   backed up nothing while still reporting that the backup completed — and the

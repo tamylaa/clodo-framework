@@ -729,6 +729,7 @@ Recorded so they are not silently re-added:
 | 2026-12-24 | 3 | new: R4, R5 | Generated package.json matched to the generated code; service-type lists unified. Details in §21. |
 | 2026-12-24 | 3 | new: R6, R7 | Runtime declarations checked by type-checking them; stale-dist guard. Details in §22. |
 | 2026-12-29 | 3 | new: R8–R14 | D1 fleet migration made reachable and safe: credential leak, shell injection, a backup gate that backed up nothing. Details in §23. |
+| 2026-12-29 | 3 | new: R15 | `--dry-run` genuinely touches nothing; found in published 4.8.0 by running it on a clean directory. Details in §23. |
 
 ---
 
@@ -1735,6 +1736,53 @@ running `clodo-service db migrate --help` and a full `--dry-run` against a
 **Gate:** 11 tests over `readFleetConfig` and `parseEnvironments`, covering a
 missing file, invalid JSON, the wrong top-level shape, an empty fleet, a domain
 with no name and a domain with no `databases` map.
+
+### R15 — `--dry-run` created directories and wrote an audit log. Found in the published 4.8.0.
+
+4.8.0 passed all 37 tests in `test/database/fleet-migration.test.js`, including
+one named 'writes nothing in dry-run mode', and still did this on a clean
+directory:
+
+```
+$ clodo-service db migrate --config fleet.json --env production --dry-run
+$ find backups migrations logs
+backups
+backups/database
+backups/migrations
+migrations
+logs
+logs/database-audit.log
+```
+
+Two causes, both in the constructor path rather than the backup path that R11
+fixed. `initializeOrchestrator()` created every directory in `backupPaths` and
+`migrationPaths` unconditionally, before the orchestrator had been asked to do
+anything. And `logAuditEvent` wrote `ORCHESTRATOR_INITIALIZED` to
+`logs/database-audit.log` on the same unconditional path.
+
+**Why the existing tests missed it:** every test in that file stubs
+`fs/promises`, so no test in it can observe a real write. The suite asserted
+that `fs.writeFile` was not called with the module object it had replaced
+itself. That is testing the stub.
+
+**Fix:** both guarded on `!this.dryRun`. The audit event is still reported to
+stdout, as it already was when running as a dependency.
+
+**Gate:** a describe block placed deliberately *outside* the fs-stubbing one:
+`createFixtureDir` gives a real empty directory, the orchestrator is constructed
+and asked to migrate a three-tenant fleet, and `readdirSync(dir)` must still
+equal `[]`. A companion test asserts a live run *does* create its three
+directories, so the fix has to be conditional rather than a removal. Reverting
+either half fails one test.
+
+Also corrected: the summary line printed `3 migrated` on a dry run, when nothing
+had been migrated. It now reads `would be migrated`.
+
+**The general lesson, which is the fourth instance of it in this document:** a
+test that mocks the thing it is checking cannot fail for the reason you care
+about. R12 was a gate that reported a backup it had not taken; this was a test
+that reported a filesystem it had not read.
+
 
 ### Not fixed, and stated as limits in the README
 
