@@ -1,7 +1,7 @@
 {
   "name": "@tamyla/clodo-framework",
   "version": "4.8.2",
-  "description": "Node-side toolchain for Cloudflare Workers + D1 services: scaffolding, schema and config validation, secrets and deployment. Cannot be bundled for the Workers runtime — for code that runs inside a Worker install @tamyla/clodo-runtime.",
+  "description": "Apply a D1 migration across every tenant database, backing each one up first: clodo-service db migrate. Plus Node-side tooling for Cloudflare Workers + D1 services — scaffolding, validation, secrets, deployment. Not bundlable for the Workers runtime; for code inside a Worker install @tamyla/clodo-runtime.",
   "type": "module",
   "sideEffects": [
     "**/worker/**",
@@ -263,15 +263,19 @@
   },
   "keywords": [
     "cloudflare",
+    "cloudflare-workers",
     "workers",
     "d1",
-    "framework",
-    "reusable",
-    "microservices",
-    "clodo-architecture",
+    "d1-migrations",
+    "database-migrations",
+    "migrations",
+    "multi-tenant",
+    "multi-tenancy",
+    "database-per-tenant",
+    "wrangler",
+    "sqlite",
     "serverless",
-    "edge-computing",
-    "modular"
+    "edge-computing"
   ],
   "author": "Tamyla",
   "license": "MIT",

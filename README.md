@@ -2,7 +2,8 @@
 
 [![Validate CI](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/validate-on-pr.yml) [![Full tests (nightly)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml/badge.svg)](https://github.com/tamylaa/clodo-framework/actions/workflows/full-tests-nightly.yml) [![npm](https://img.shields.io/npm/v/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![downloads](https://img.shields.io/npm/dw/@tamyla/clodo-framework.svg)](https://www.npmjs.com/package/@tamyla/clodo-framework) [![License](https://img.shields.io/npm/l/@tamyla/clodo-framework.svg)](https://github.com/tamylaa/clodo-framework/blob/main/LICENSE) [![Sponsor](https://img.shields.io/github/sponsors/tamylaa?style=social)](https://github.com/sponsors/tamylaa) [![Support](https://img.shields.io/badge/Support-product%40clodo.dev-blue)](SUPPORT.md)
 
-**Apply one D1 migration across a fleet of tenant databases.**
+**Apply one D1 migration across every tenant database — taking a backup of each
+one first.**
 
 ```bash
 clodo-service db migrate --config fleet.json --env production
@@ -16,7 +17,10 @@ tenant — and then every migration has to be applied once per tenant.
 This command does that run: it backs up each database before migrating it,
 records success or failure per database, and with `--continue-on-error` carries
 on past a tenant that fails instead of abandoning the rest of the fleet.
-[Format, flags and limits](#d1-fleet-migration).
+[Format, flags and limits](#d1-fleet-migration), and
+[which tool you need](#which-tool-do-you-need) — for tenants that arrive
+continuously and should migrate themselves inside the Worker, a different
+package is the better answer and is named there.
 
 [d1-limits]: https://developers.cloudflare.com/d1/platform/limits/
 
@@ -129,6 +133,38 @@ following, and each test was confirmed to fail when the fix is reverted:
   permission) is not retried; one classified transient (a rate limit, a
   connection reset) is retried up to three times. Classification is
   `classifyRetryability` in `src/reliability/RetryPolicy.js`.
+
+### Which tool do you need?
+
+There is more than one way to migrate a per-tenant D1 fleet, and this is not
+the right one for every case.
+
+[`@rivi-software/d1-migrations`](https://www.npmjs.com/package/@rivi-software/d1-migrations)
+applies migrations **from inside a Worker**, to databases the app creates at
+runtime. It writes wrangler's own `d1_migrations` table, so wrangler and the
+Worker each apply what the other has not, and it keeps a SHA-256 journal that
+fails CI when a migration is edited after it ran — something wrangler does not
+catch, because it records a migration by name only.
+
+| | `@rivi-software/d1-migrations` | `clodo-service db migrate` |
+| --- | --- | --- |
+| Runs | in the Worker, on request | from CI or a shell, when you choose |
+| Suits | a database created per tenant at signup | a known fleet of existing databases |
+| Needs a shell | no | yes (`npx wrangler`) |
+| Backs up each database first | no | **yes** |
+| Per-database success/failure report | — | yes |
+| Catches an edited migration | **yes**, hash journal | no |
+| Per-tenant version table | **yes**, wrangler's own | relies on wrangler's |
+
+**Use rivi** if tenants arrive continuously and each should migrate itself. That
+is the better default, and it needs no orchestration.
+
+**Use this** when you need the migration to have landed *before* traffic reaches
+it, and you want a snapshot of each database taken first — a destructive
+migration across live customer data, run at a time you picked, with a list of
+which tenants failed. The backup is the part no other tool here does.
+
+They compose: rivi handles new tenants, this handles a planned rollout.
 
 **Limits, as of this version.**
 
