@@ -120,8 +120,12 @@ export class DatabaseOrchestrator {
     console.log(`🔄 Retry Attempts: ${this.config ? this.config.retryAttempts : 3}`);
     console.log('');
 
-    // Create necessary directories (only if not running as dependency)
-    if (this.backupPaths && this.migrationPaths) {
+    // Create necessary directories (only if not running as dependency, and
+    // never on a dry run -- constructing the orchestrator used to create
+    // backups/, backups/database/, backups/migrations/, migrations/ and logs/
+    // in the caller's working directory before it had been asked to do
+    // anything, which made `--dry-run` untrue.
+    if (this.backupPaths && this.migrationPaths && !this.dryRun) {
       Object.values(this.backupPaths).forEach(path => {
         if (!path.endsWith('.log')) {
           this.ensureDirectory(path);
@@ -352,7 +356,8 @@ export class DatabaseOrchestrator {
       console.log(`✅ Successful: ${results.summary.successful}`);
       console.log(`❌ Failed: ${results.summary.failed}`);
       console.log(`⏸️ Skipped: ${results.summary.skipped}`);
-      console.log(`🗄️ Databases: ${results.summary.databasesSucceeded} migrated, ${results.summary.databasesFailed} failed`);
+      const verb = this.dryRun ? 'would be migrated' : 'migrated';
+      console.log(`🗄️ Databases: ${results.summary.databasesSucceeded} ${verb}, ${results.summary.databasesFailed} failed`);
       console.log(`⏱️ Duration: ${results.summary.duration.toFixed(1)}s`);
 
       return results;
@@ -1014,8 +1019,10 @@ export class DatabaseOrchestrator {
       user: process.env.USER || process.env.USERNAME || 'system'
     };
 
-    // Skip logging if running as dependency (no file access)
-    if (!this.backupPaths) {
+    // Skip the file write if running as dependency (no file access) or on a
+    // dry run, which must leave the filesystem as it found it. The event is
+    // still reported, just not persisted.
+    if (!this.backupPaths || this.dryRun) {
       console.log(`📊 Audit: ${event} (${environment})`);
       return;
     }

@@ -15,7 +15,7 @@ import fs from 'fs/promises';
 import { DatabaseOrchestrator } from '../../src/database/database-orchestrator.js';
 import { readFleetConfig, parseEnvironments } from '../../cli/commands/db.js';
 import { createFixtureDir } from '../helpers/fixtures.js';
-import { writeFileSync, readFileSync, existsSync } from 'fs';
+import { writeFileSync, readFileSync, existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 
 const FS_ORIGINALS = {};
@@ -312,6 +312,55 @@ describe('D1 fleet migration', () => {
       expect(orchestrator.createDatabaseBackup).toHaveBeenCalledTimes(3);
     });
   });
+});
+
+// --- a dry run must leave the filesystem exactly as it found it ------------
+//
+// Deliberately outside the describe above, which stubs fs/promises and so
+// cannot see a real write. The published 4.8.0 passed every test in this file
+// and still created backups/, backups/database/, backups/migrations/,
+// migrations/ and logs/database-audit.log in the caller's working directory,
+// because the *constructor* created them before being asked to do anything.
+// A test that mocks the filesystem cannot catch that.
+
+describe('--dry-run touches the real filesystem not at all', () => {
+  test('constructing and running leaves the directory empty', async () => {
+    const dir = createFixtureDir('dry-run-side-effects');
+    expect(readdirSync(dir)).toEqual([]);
+
+    const dry = new DatabaseOrchestrator({
+      projectRoot: dir,
+      dryRun: true,
+      cloudflareToken: TOKEN,
+      cloudflareAccountId: 'account-id'
+    });
+
+    const result = await dry.applyMigrationsAcrossEnvironments({
+      environments: ['production'],
+      domainConfigs: FLEET
+    });
+
+    expect(result.summary.failed).toBe(0);
+    // Every database is processed; none is migrated. migrationsApplied, not
+    // databasesSucceeded, is what stays at zero.
+    expect(result.summary.databasesSucceeded).toBe(3);
+    expect(result.environments.production.migrationsApplied).toBe(0);
+
+    // The assertion that matters.
+    expect(readdirSync(dir)).toEqual([]);
+  }, 30000);
+
+  test('a live run does create its directories', async () => {
+    // The guard must be conditional, not a removal.
+    const dir = createFixtureDir('live-run-side-effects');
+
+    // eslint-disable-next-line no-new
+    new DatabaseOrchestrator({ projectRoot: dir, dryRun: false });
+
+    // ensureDirectory is async and not awaited by the constructor.
+    await new Promise((r) => setTimeout(r, 250));
+    expect(readdirSync(dir).sort()).toEqual(['backups', 'logs', 'migrations']);
+  }, 30000);
 });
 
 // --- the CLI's own input handling -----------------------------------------
