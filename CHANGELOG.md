@@ -1,3 +1,10 @@
+## [4.8.1](https://github.com/tamylaa/clodo-framework/compare/v4.8.0...v4.8.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **database:** make --dry-run genuinely touch nothing [R15] ([7555726](https://github.com/tamylaa/clodo-framework/commit/75557260d11136a1663a62f6a84ed9ef5d6184c5))
+
 # [4.8.0](https://github.com/tamylaa/clodo-framework/compare/v4.7.4...v4.8.0) (2026-12-29)
 
 
