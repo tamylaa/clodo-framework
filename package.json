@@ -1,7 +1,7 @@
 {
   "name": "@tamyla/clodo-framework",
   "version": "4.8.3",
-  "description": "Apply a D1 migration across every tenant database, backing each one up first: clodo-service db migrate. Plus Node-side tooling for Cloudflare Workers + D1 services — scaffolding, validation, secrets, deployment. Not bundlable for the Workers runtime; for code inside a Worker install @tamyla/clodo-runtime.",
+  "description": "Apply one D1 migration across every tenant database, taking a backup of each one first: clodo-service db migrate. Also Node-side tooling for Cloudflare Workers + D1 (scaffolding, validation, secrets, deploy). Worker-side code: @tamyla/clodo-runtime.",
   "type": "module",
   "sideEffects": [
     "**/worker/**",
