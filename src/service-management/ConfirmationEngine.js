@@ -39,10 +39,18 @@ import { NameFormatters, UrlFormatters, ResourceFormatters } from '../utils/form
 export class ConfirmationEngine {
   constructor(options = {}) {
     this.interactive = !!options.interactive;
-    this.rl = this.interactive ? createInterface({
-      input: process.stdin,
-      output: process.stdout
-    }) : null;
+    this._rl = null;
+  }
+
+  /**
+   * Opened on the first question. An open readline interface keeps the process
+   * alive, so opening it in the constructor made `validate` hang.
+   */
+  get rl() {
+    if (!this._rl && this.interactive) {
+      this._rl = createInterface({ input: process.stdin, output: process.stdout });
+    }
+    return this._rl;
   }
 
   /**
@@ -403,8 +411,9 @@ export class ConfirmationEngine {
    * Close readline interface
    */
   close() {
-    if (this.rl) {
-      this.rl.close();
+    if (this._rl) {
+      this._rl.close();
+      this._rl = null;
     }
   }
 }

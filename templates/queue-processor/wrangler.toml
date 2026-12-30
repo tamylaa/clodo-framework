@@ -1,0 +1,23 @@
+name = "{{SERVICE_NAME}}"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[queues.producers]]
+binding = "QUEUE"
+queue = "{{SERVICE_NAME}}-queue"
+
+[[queues.consumers]]
+queue = "{{SERVICE_NAME}}-queue"
+max_batch_size = 10
+max_batch_timeout = 30
+
+# Optional: Dead letter queue
+# [[queues.producers]]
+# binding = "DEAD_LETTER_QUEUE"
+# queue = "{{SERVICE_NAME}}-dlq"
+
+# Optional: KV for task state tracking
+# [[kv_namespaces]]
+# binding = "KV_DATA"
+# id = ""

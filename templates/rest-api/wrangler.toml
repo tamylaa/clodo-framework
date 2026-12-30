@@ -1,0 +1,14 @@
+name = "{{SERVICE_NAME}}"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "KV_DATA"
+# `wrangler dev` works as it is. Before you deploy, run
+# `npx wrangler kv namespace create KV_DATA` and put the id it prints here.
+id = "replace-with-your-kv-namespace-id"
+
+# Uncomment and fill in for deployment:
+# [vars]
+# ENVIRONMENT = "production"
