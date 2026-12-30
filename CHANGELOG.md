@@ -1,3 +1,10 @@
+## [4.8.6](https://github.com/tamylaa/clodo-framework/compare/v4.8.5...v4.8.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **templates:** ship wrangler.toml with every template, and let validate end ([bdbb310](https://github.com/tamylaa/clodo-framework/commit/bdbb3103041f0737fd3c6f6cd68fdf3ce72b0392))
+
 ## [4.8.5](https://github.com/tamylaa/clodo-framework/compare/v4.8.4...v4.8.5) (2026-12-30)
 
 
