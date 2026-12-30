@@ -162,7 +162,8 @@ is the better default, and it needs no orchestration.
 **Use this** when you need the migration to have landed *before* traffic reaches
 it, and you want a snapshot of each database taken first — a destructive
 migration across live customer data, run at a time you picked, with a list of
-which tenants failed. The backup is the part no other tool here does.
+which tenants failed. The backup taken *before* the migration is the part no other
+tool here does; `wrangler` captures one after applying.
 
 They compose: rivi handles new tenants, this handles a planned rollout.
 
