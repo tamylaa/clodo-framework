@@ -1,0 +1,12 @@
+name = "{{SERVICE_NAME}}"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# [vars]
+# UPSTREAM_URL = "https://api.upstream.example"   # REPLACE with your upstream origin
+
+# Optional: KV for dynamic route configuration
+# [[kv_namespaces]]
+# binding = "KV_CONFIG"
+# id = ""

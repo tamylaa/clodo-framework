@@ -1,0 +1,16 @@
+name = "{{SERVICE_NAME}}"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+# Optional: Add these if you need storage or vector search
+# [[kv_namespaces]]
+# binding = "KV_DATA"
+# id = ""
+
+# [[vectorize]]
+# binding = "VECTORIZE_INDEX"
+# index_name = "my-index"

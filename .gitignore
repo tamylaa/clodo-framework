@@ -32,6 +32,8 @@ dist/
 # Customer configs are the source of truth (versioned)
 # Root config is ephemeral (reflects last deployment)
 wrangler.toml
+# The templates ship theirs
+!templates/*/wrangler.toml
 
 # Environment variables
 .env

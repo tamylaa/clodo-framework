@@ -373,7 +373,7 @@ The Clodo Framework implements a three-tier service creation process that turns 
 #### Interactive Service Creation
 ```bash
 # Start interactive service creation wizard
-npx @tamyla/clodo-framework clodo-service
+npx -p @tamyla/clodo-framework clodo-service
 
 # Framework will guide you through:
 # 1. Service name and type selection
@@ -543,7 +543,7 @@ npm run lint
 Already have an existing project? The Clodo Framework is designed for **gradual integration** - you don't need to rewrite everything at once. Start with individual components and scale up as needed.
 
 ### **Quick Start Options**
-- **Greenfield Development**: Use `npx @tamyla/clodo-framework clodo-service` for new projects
+- **Greenfield Development**: Use `npx -p @tamyla/clodo-framework clodo-service` for new projects
 - **Existing Projects**: Import individual utilities, then add configuration management, then full deployment automation
 - **Migration Path**: Follow our [Integration Guide](./docs/INTEGRATION_GUIDE.md) for step-by-step migration strategies
 
@@ -585,11 +585,11 @@ hooks: {
 
 ```bash
 # Generate secure keys
-npx @tamyla/clodo-framework security generate-key jwt
-npx @tamyla/clodo-framework security generate-key api content-skimmer
+npx -p @tamyla/clodo-framework clodo-security generate-key jwt
+npx -p @tamyla/clodo-framework clodo-security generate-key api content-skimmer
 
 # Validate configuration security
-npx @tamyla/clodo-framework security validate customer production
+npx -p @tamyla/clodo-framework clodo-security validate customer production
 
 # Scan source code for leaked secrets
 clodo-service secrets scan
@@ -601,7 +601,7 @@ clodo-service secrets validate
 clodo-service doctor
 
 # Deploy with automatic security validation
-npx @tamyla/clodo-framework security deploy customer production
+npx -p @tamyla/clodo-framework clodo-security deploy customer production
 ```
 
 ## Current Status ✅
@@ -1038,17 +1038,17 @@ node bin/deployment/enterprise-deploy.js deploy --interactive --no-tests
 ### **🔒 Security Validation (Critical)**
 ```bash
 # Validate configuration security before deployment
-npx clodo-security validate customer production
+npx -p @tamyla/clodo-framework clodo-security validate customer production
 
 # Generate cryptographically secure keys
-npx clodo-security generate-key jwt 64
-npx clodo-security generate-key api content-skimmer
+npx -p @tamyla/clodo-framework clodo-security generate-key jwt 64
+npx -p @tamyla/clodo-framework clodo-security generate-key api content-skimmer
 
 # Deploy with automatic security validation
-npx clodo-security deploy customer production --dry-run
+npx -p @tamyla/clodo-framework clodo-security deploy customer production --dry-run
 
 # Check deployment readiness
-npx clodo-security check-readiness customer production
+npx -p @tamyla/clodo-framework clodo-security check-readiness customer production
 ```
 
 ### **👥 Customer Configuration Management**
@@ -1437,79 +1437,12 @@ The Clodo Framework now includes powerful command-line tools for enterprise depl
 
 ```bash
 npm install -g @tamyla/clodo-framework
-# or
-npx @tamyla/clodo-framework --help
+clodo-service --help
+# or, without installing
+npx -p @tamyla/clodo-framework clodo-service --help
 ```
 
 ### Available CLI Tools
-
-#### `clodo-deploy` - Enterprise Deployment CLI
-Advanced deployment system with multi-domain orchestration, validation, and rollback capabilities.
-
-```bash
-# Deploy a single domain
-npx clodo-deploy deploy my-domain --environment production
-
-# Deploy multiple domains with coordination
-npx clodo-deploy deploy-multi api auth data --parallel
-
-# Validate deployment readiness
-npx clodo-deploy validate my-domain
-
-# Run production tests
-npx clodo-deploy test my-domain
-
-# Rollback deployment
-npx clodo-deploy rollback my-domain
-```
-
-#### `clodo-master-deploy` - Master Deployment Orchestrator
-Comprehensive deployment orchestrator with enterprise features and portfolio management.
-
-```bash
-# Deploy with full orchestration
-npx clodo-master-deploy orchestrate --domains api,auth,data
-
-# Run pre-deployment validation
-npx clodo-master-deploy validate --portfolio
-
-# Monitor deployment progress
-npx clodo-master-deploy monitor
-```
-
-#### `clodo-portfolio` - Portfolio Management CLI
-Multi-domain portfolio operations with bulk management and analytics.
-
-```bash
-# Initialize portfolio
-npx clodo-portfolio init --portfolio-name my-enterprise
-
-# Discover all domains
-npx clodo-portfolio discover
-
-# Deploy entire portfolio
-npx clodo-portfolio deploy
-
-# Get portfolio health status
-npx clodo-portfolio health
-
-# Generate portfolio analytics
-npx clodo-portfolio analytics
-```
-
-#### `clodo-db` - Database Management CLI
-Enterprise database operations across multiple environments.
-
-```bash
-# Run migrations for domain
-npx clodo-db migrate my-domain --environment production
-
-# Synchronize schemas across portfolio
-npx clodo-db sync --portfolio
-
-# Create backups
-npx clodo-db backup my-domain
-```
 
 #### `clodo-secrets` - Secret Scanning & Baseline Management
 Detect leaked secrets in source code and manage baselines for known findings.
@@ -1605,34 +1538,32 @@ export default {
 
 The Clodo Framework provides a clear **setup-first, deploy-second** workflow to avoid configuration dependency issues.
 
-### Phase 1: Service Initialization (Setup)
-
-Before deployment, initialize your service to generate required configuration files:
+### Phase 1: Create the service
 
 ```bash
-# Initialize a new service with configuration generation
-npx clodo-init my-service --type api-gateway --env development
+# Ask for what it needs, then write the service
+npx -p @tamyla/clodo-framework clodo-service create
 
-# This creates:
-# - wrangler.toml (Cloudflare Workers config)
-# - src/config/domains.js (Domain configuration)
-# - Validates environment variables
-# - Prepares for deployment
+# Check the result
+npx -p @tamyla/clodo-framework clodo-service validate ./my-service
 ```
 
-### Phase 2: Deployment (Deploy)
+This writes `wrangler.toml`, `src/config/domains.js` and the rest of the service.
 
-Once initialized, deploy using the enterprise deployment system:
+### Phase 2: Deploy
 
 ```bash
+# See what would happen, without changing anything
+npx -p @tamyla/clodo-framework clodo-service deploy --service-path ./my-service --dry-run
+
 # Deploy to production
-npx clodo-deploy my-service --env production
+npx -p @tamyla/clodo-framework clodo-service deploy --service-path ./my-service --environment production
+```
 
-# Multi-domain deployment
-npx clodo-deploy-multi api auth data --env staging
+Migrating many databases at once is a separate command. Start with `--dry-run`:
 
-# Portfolio deployment (all domains)
-npx clodo-deploy-portfolio --env production
+```bash
+npx -p @tamyla/clodo-framework clodo-service db migrate --config fleet.json --dry-run
 ```
 
 ### Environment Variables Required
